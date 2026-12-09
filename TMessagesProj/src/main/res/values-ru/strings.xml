@@ -263,4 +263,13 @@
     <string name="RemindTodayAt">\'Отправить сегодня в\' HH:mm</string>
     <string name="RemindDayAt">\'Отправить\' d MMM \'в\' HH:mm</string>
     <string name="RemindDayYearAt">\'Напомнить\' d MMM yyyy \'в\' HH:mm</string>
+    <string name="GigaSettingsDescription">Функции записи кружочков</string>
+    <string name="GigaRoundVideos">Видеокружочки</string>
+    <string name="GigaCameraMenu">Меню выбора камеры</string>
+    <string name="GigaZoomControls">Кнопки и шкала зума</string>
+    <string name="GigaRememberZoom">Запоминать зум для каждой камеры</string>
+    <string name="GigaCameraFront">Фронтальная</string>
+    <string name="GigaCameraRear">Основная</string>
+    <string name="GigaCameraMenuHint">Удерживайте кнопку кружочка, затем выберите камеру для начала записи.</string>
+    <string name="GigaNextCamera">Камера для следующей записи</string>
 </resources>

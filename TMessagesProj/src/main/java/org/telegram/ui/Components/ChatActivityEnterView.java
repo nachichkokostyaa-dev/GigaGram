@@ -216,6 +216,9 @@ import org.telegram.ui.iv.RichEditor;
 import org.telegram.ui.iv.RichHtml;
 import org.telegram.ui.iv.RichMessageConvert;
 
+import org.telegram.utils.recorder.round.RoundVideoSession.CameraFacing;
+import org.telegram.utils.settings.SharedSettings;
+
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.InputStream;
@@ -1110,17 +1113,24 @@ public class ChatActivityEnterView extends FrameLayout implements
     private AnimatedArrowDrawable stickersArrow;
     private boolean removeEmojiViewAfterAnimation;
 
+    private ItemOptions roundCameraOptions;
+    private boolean roundCameraGestureHandled;
     private boolean recordAudioVideoRunnableStarted;
     private boolean calledRecordRunnable;
     private Runnable recordAudioVideoRunnable = new Runnable() {
         @Override
         public void run() {
-            if (delegate == null || parentActivity == null) {
+            boolean fromPress = recordAudioVideoRunnableStarted;
+            recordAudioVideoRunnableStarted = false;
+            if (delegate == null || parentActivity == null || destroyed || isPaused) {
+                return;
+            }
+            if (fromPress && isInVideoMode() && SharedSettings.gigaRoundCameraMenu.get()
+                    && showRoundCameraOptions()) {
                 return;
             }
             delegate.onPreAudioVideoRecord();
             calledRecordRunnable = true;
-            recordAudioVideoRunnableStarted = false;
             if (slideText != null) {
                 slideText.setAlpha(1.0f);
                 slideText.setTranslationY(0);
@@ -1199,6 +1209,54 @@ public class ChatActivityEnterView extends FrameLayout implements
             }
         }
     };
+
+    private boolean showRoundCameraOptions() {
+        if (!sendRoundEnabled || sizeNotifierLayout == null || !audioVideoButtonContainer.isShown()
+                || !audioVideoButtonContainer.isAttachedToWindow()) {
+            return false;
+        }
+        roundCameraGestureHandled = true;
+        roundCameraOptions = ItemOptions.makeOptions(sizeNotifierLayout, resourcesProvider, audioVideoButtonContainer)
+                .setMinWidth(176)
+                .setGravity(Gravity.RIGHT)
+                .setDimAlpha(0)
+                .setDrawScrim(false)
+                .allowShowingOnTopOfKeyboard()
+                .forceTop(true)
+                .add(R.drawable.msg_contact, getString(R.string.GigaCameraFront),
+                        () -> startRoundVideoWithCamera(CameraFacing.FRONT))
+                .add(R.drawable.msg_camera, getString(R.string.GigaCameraRear),
+                        () -> startRoundVideoWithCamera(CameraFacing.BACK))
+                .setOnDismiss(() -> roundCameraOptions = null);
+        ItemOptions options = roundCameraOptions;
+        options.show();
+        if (!options.isShown()) {
+            roundCameraOptions = null;
+            roundCameraGestureHandled = false;
+            return false;
+        }
+        performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+        return true;
+    }
+
+    private void startRoundVideoWithCamera(CameraFacing facing) {
+        final long recordingDialog = dialog_id;
+        final int recordingAccount = currentAccount;
+        audioVideoButtonContainer.post(() -> {
+            if (destroyed || isPaused || !isInVideoMode() || !sendRoundEnabled || recordingAudioVideo
+                    || dialog_id != recordingDialog || currentAccount != recordingAccount
+                    || !audioVideoButtonContainer.isAttachedToWindow()) {
+                return;
+            }
+            SharedSettings.roundVideoLastCamera.set(facing);
+            recordAudioVideoRunnable.run();
+            if (recordingAudioVideo) {
+                sendButtonVisible = true;
+                startLockTransition();
+            }
+        });
+    }
+
 
     private AnimationNotificationsLocker notificationsLocker = new AnimationNotificationsLocker();
 
@@ -4361,6 +4419,14 @@ public class ChatActivityEnterView extends FrameLayout implements
             @Override
             public boolean onTouchEvent(MotionEvent motionEvent) {
                 if (isLiveComment) return false;
+                if (roundCameraGestureHandled) {
+                    int action = motionEvent.getActionMasked();
+                    if (action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_UP
+                            || action == MotionEvent.ACTION_CANCEL) {
+                        roundCameraGestureHandled = false;
+                    }
+                    if (action != MotionEvent.ACTION_DOWN) return true;
+                }
                 if (dictGestureCommitted) { // [DICTATION] after the commit: moving back or lifting does nothing (no send, no cancel)
                     final int am = motionEvent.getActionMasked();
                     if (am == MotionEvent.ACTION_UP || am == MotionEvent.ACTION_CANCEL || am == MotionEvent.ACTION_DOWN) {
@@ -10868,6 +10934,7 @@ public class ChatActivityEnterView extends FrameLayout implements
     }
 
     public void onDestroy() {
+        if (roundCameraOptions != null) roundCameraOptions.dismiss();
         aiAlwaysCancel(false); // [AI-ALWAYS]
         if (voiceLive != null) { // [VOICE-LIVE]
             voiceLive.onDestroy();
@@ -11032,6 +11099,7 @@ public class ChatActivityEnterView extends FrameLayout implements
 
     public void onPause() {
         isPaused = true;
+        if (roundCameraOptions != null) roundCameraOptions.dismiss();
         if (voiceLive != null) voiceLive.dispose("chat paused"); // [VOICE-LIVE]
         if (dictHold() && recordingAudioVideo) dictRecordingStop(); // [DICT-VOICE] nothing records: the text stays
         if (senderSelectPopupWindow != null) {

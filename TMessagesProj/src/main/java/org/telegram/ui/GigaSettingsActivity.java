@@ -2,11 +2,14 @@ package org.telegram.ui;
 
 import android.content.Context;
 import android.view.View;
+import android.widget.FrameLayout;
 
 import org.telegram.messenger.R;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.BaseFragment;
+import org.telegram.ui.Components.LayoutHelper;
+import org.telegram.ui.Components.RecyclerListView;
 import org.telegram.ui.Components.UItem;
 import org.telegram.ui.Components.UniversalAdapter;
 import org.telegram.ui.Components.UniversalRecyclerView;
@@ -46,7 +49,19 @@ public class GigaSettingsActivity extends BaseFragment {
         listView = new UniversalRecyclerView(this, this::fillItems, this::onItemClick, null);
         listView.setSections();
         listView.setSectionsDrawBackground(true);
-        return fragmentView = listView;
+        FrameLayout container = new FrameLayout(context);
+        container.addView(listView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
+        return fragmentView = container;
+    }
+
+    @Override
+    public boolean isSupportEdgeToEdge() {
+        return true;
+    }
+
+    @Override
+    protected RecyclerListView getListViewForSimpleGlass() {
+        return listView;
     }
 
     private void fillItems(ArrayList<UItem> items, UniversalAdapter adapter) {

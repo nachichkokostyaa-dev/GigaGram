@@ -12175,4 +12175,14 @@
     <string name="AdsInfoCompactLaunchTitle">Easy to Launch</string>
     <string name="AdsInfoCompactLaunchText">Anyone can launch ads — even with minimal budgets.</string>
     <string name="AdsInfoCompactButton">Launch your Ad</string>
+    <string name="GigaSettings" translatable="false">GigaGram</string>
+    <string name="GigaSettingsDescription">Round video features</string>
+    <string name="GigaRoundVideos">Round videos</string>
+    <string name="GigaCameraMenu">Camera selection menu</string>
+    <string name="GigaZoomControls">Zoom controls</string>
+    <string name="GigaRememberZoom">Remember zoom for each camera</string>
+    <string name="GigaCameraFront">Front camera</string>
+    <string name="GigaCameraRear">Rear camera</string>
+    <string name="GigaCameraMenuHint">Touch and hold the video message button, then choose a camera to start recording.</string>
+    <string name="GigaNextCamera">Camera for next recording</string>
 </resources>
