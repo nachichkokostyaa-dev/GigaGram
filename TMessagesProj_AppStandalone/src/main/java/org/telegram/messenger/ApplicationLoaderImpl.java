@@ -34,6 +34,11 @@ public class ApplicationLoaderImpl extends ApplicationLoader {
     }
 
     @Override
+    public boolean supportsAutomaticLoginCalls() {
+        return false;
+    }
+
+    @Override
     public boolean supportsApkInstallation() {
         return false;
     }

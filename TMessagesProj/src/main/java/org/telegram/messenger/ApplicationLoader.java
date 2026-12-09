@@ -672,6 +672,10 @@ public class ApplicationLoader extends Application {
 
     }
 
+    public boolean supportsAutomaticLoginCalls() {
+        return true;
+    }
+
     public boolean supportsApkInstallation() {
         return true;
     }
