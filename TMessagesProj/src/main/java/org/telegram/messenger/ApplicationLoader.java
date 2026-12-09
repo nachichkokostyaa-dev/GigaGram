@@ -672,6 +672,10 @@ public class ApplicationLoader extends Application {
 
     }
 
+    public boolean supportsFirebaseLoginSms() {
+        return true;
+    }
+
     public boolean supportsAutomaticLoginCalls() {
         return true;
     }

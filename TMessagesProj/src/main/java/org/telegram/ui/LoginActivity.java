@@ -1812,10 +1812,15 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
             return;
         }
         if (res.type instanceof TLRPC.TL_auth_sentCodeTypeFirebaseSms && !res.type.verifiedFirebase && !isRequestingFirebaseSms) {
+            if (!ApplicationLoader.applicationLoaderInstance.supportsFirebaseLoginSms()) {
+                needHideProgress(false);
+                needShowAlert(getString(R.string.AppName), getString(R.string.GigaLoginOfficialSmsRequired));
+                return;
+            }
+            isRequestingFirebaseSms = true;
             if (PushListenerController.GooglePushListenerServiceProvider.INSTANCE.hasServices()) {
                 TLRPC.TL_auth_sentCodeTypeFirebaseSms r = (TLRPC.TL_auth_sentCodeTypeFirebaseSms) res.type;
                 needShowProgress(0);
-                isRequestingFirebaseSms = true;
                 final String phone = params.getString("phoneFormated");
                 if (r.play_integrity_nonce != null) {
                     IntegrityManager integrityManager = IntegrityManagerFactory.create(getContext());
@@ -1992,6 +1997,8 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
                     params.putString("beginning", res.type.beginning);
                 }
                 setPage(VIEW_CODE_PHRASE, animate, params, false);
+            } else {
+                needShowAlert(getString(R.string.AppName), getString(R.string.GigaLoginCodeFailed));
             }
         }
     }
@@ -2026,6 +2033,15 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
         private boolean ignoreOnPhoneChange = false;
         private boolean ignoreOnPhoneChangePaste = false;
         private boolean nextPressed = false;
+        private int pendingCodeRequestId;
+        private final Runnable codeRequestTimeout = () -> {
+            if (pendingCodeRequestId == 0) return;
+            cancelCodeRequest();
+            needHideProgress(false);
+            if (currentViewNum == VIEW_PHONE_INPUT) {
+                needShowAlert(getString(R.string.AppName), getString(R.string.GigaLoginCodeTimeout));
+            }
+        };
         private boolean confirmedNumber = false;
 
         private int titleClickCount = 0;
@@ -2880,7 +2896,27 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
 
         @Override
         public void onCancelPressed() {
+            cancelCodeRequest();
             nextPressed = false;
+        }
+
+        private void cancelCodeRequest() {
+            int requestId = pendingCodeRequestId;
+            pendingCodeRequestId = 0;
+            AndroidUtilities.cancelRunOnUIThread(codeRequestTimeout);
+            if (requestId != 0) {
+                nextPressed = false;
+                ConnectionsManager.getInstance(currentAccount).cancelRequest(requestId, true);
+            }
+        }
+
+        private void showCodeRequestError(TLRPC.TL_error error) {
+            String detail = error != null ? error.text : null;
+            String message = getString(R.string.GigaLoginCodeFailed);
+            if (detail != null && detail.matches("[A-Z][A-Z_0-9]{0,80}")) {
+                message += "\n\n" + detail;
+            }
+            needShowAlert(getString(R.string.AppName), message);
         }
 
         @Override
@@ -3071,10 +3107,10 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
             TLRPC.TL_codeSettings settings = new TLRPC.TL_codeSettings();
             settings.allow_flashcall = simcardAvailable && allowCall && allowCancelCall && allowReadCallLog;
             settings.allow_missed_call = simcardAvailable && allowCall;
-            settings.allow_app_hash = settings.allow_firebase = PushListenerController.GooglePushListenerServiceProvider.INSTANCE.hasServices();
-            if (forceDisableSafetyNet || TextUtils.isEmpty(BuildVars.SAFETYNET_KEY)) {
-                settings.allow_firebase = false;
-            }
+            settings.allow_app_hash = ApplicationLoader.applicationLoaderInstance.supportsFirebaseLoginSms()
+                    && PushListenerController.GooglePushListenerServiceProvider.INSTANCE.hasServices();
+            settings.allow_firebase = settings.allow_app_hash && !forceDisableSafetyNet
+                    && !TextUtils.isEmpty(BuildVars.SAFETYNET_KEY);
 
             ArrayList<TLRPC.TL_auth_authorization> loginTokens = AuthTokensHelper.getSavedLogInTokens();
             if (loginTokens != null) {
@@ -3171,7 +3207,11 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
             phoneInputData.phoneNumber = "+" + codeField.getText() + " " + phoneField.getText();
             phoneInputData.country = currentCountry;
             phoneInputData.patterns = phoneFormatMap.get(codeField.getText().toString());
-            int reqId = ConnectionsManager.getInstance(currentAccount).sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
+            final int[] token = {0};
+            int reqId = token[0] = ConnectionsManager.getInstance(currentAccount).sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
+                if (pendingCodeRequestId != token[0]) return;
+                pendingCodeRequestId = 0;
+                AndroidUtilities.cancelRunOnUIThread(codeRequestTimeout);
                 nextPressed = false;
                 if (error == null) {
                     if (response instanceof TLRPC.TL_auth_sentCodeSuccess) {
@@ -3185,11 +3225,18 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
                         } else {
                             onAuthSuccess((TLRPC.TL_auth_authorization) auth);
                         }
+                    } else if (response instanceof TLRPC.auth_SentCode) {
+                        final TLRPC.auth_SentCode sentCode = (TLRPC.auth_SentCode) response;
+                        if (sentCode.type != null || sentCode instanceof TLRPC.TL_auth_sentCodePaymentRequired) {
+                            fillNextCodeParams(params, sentCode);
+                        } else {
+                            showCodeRequestError(null);
+                        }
                     } else {
-                        fillNextCodeParams(params, (TLRPC.auth_SentCode) response);
+                        showCodeRequestError(null);
                     }
                 } else {
-                    if (error.text != null) {
+                    if (error.text != null && !error.text.isEmpty()) {
                         if (error.text.contains("SESSION_PASSWORD_NEEDED")) {
                             TL_account.getPassword req2 = new TL_account.getPassword();
                             ConnectionsManager.getInstance(currentAccount).sendRequest(req2, (response1, error1) -> AndroidUtilities.runOnUIThread(() -> {
@@ -3227,16 +3274,22 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
                             needShowAlert(getString(R.string.RestorePasswordNoEmailTitle), getString("CodeExpired", R.string.CodeExpired));
                         } else if (error.text.startsWith("FLOOD_WAIT")) {
                             needShowAlert(getString(R.string.RestorePasswordNoEmailTitle), getString("FloodWait", R.string.FloodWait));
-                        } else if (error.code != -1000) {
+                        } else if (activityMode == MODE_CHANGE_PHONE_NUMBER && error.code != -1000) {
                             AlertsCreator.processError(currentAccount, error, LoginActivity.this, req, phoneInputData.phoneNumber);
+                        } else {
+                            showCodeRequestError(error);
                         }
+                    } else {
+                        showCodeRequestError(error);
                     }
                 }
                 if (!isRequestingFirebaseSms) {
                     needHideProgress(false);
                 }
             }), ConnectionsManager.RequestFlagFailOnServerErrors | ConnectionsManager.RequestFlagWithoutLogin | ConnectionsManager.RequestFlagTryDifferentDc | ConnectionsManager.RequestFlagEnableUnauthorized);
+            pendingCodeRequestId = reqId;
             needShowProgress(reqId);
+            AndroidUtilities.runOnUIThread(codeRequestTimeout, 30_000);
         }
 
         private boolean numberFilled;
@@ -3394,6 +3447,7 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
         @Override
         public void onDestroyActivity() {
             super.onDestroyActivity();
+            cancelCodeRequest();
             if (cancelRequestingPasskey != null) {
                 cancelRequestingPasskey.run();
                 cancelRequestingPasskey = null;

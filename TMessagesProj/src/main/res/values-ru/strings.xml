@@ -293,4 +293,7 @@
     <string name="GigaModelRetry">Загрузка не удалась. Повторить.</string>
     <string name="GigaReduceEffects">Снизить нагрузку на интерфейс</string>
     <string name="GigaReduceEffectsInfo">Уменьшает размытие, эффекты стекла и анимацию удаления сообщений.</string>
+    <string name="GigaLoginOfficialSmsRequired">Для этой попытки Telegram требует подтверждение через официальное приложение. Войдите в него, затем снова запросите код здесь.</string>
+    <string name="GigaLoginCodeFailed">Не удалось запросить код входа у Telegram.</string>
+    <string name="GigaLoginCodeTimeout">Telegram не ответил за 30 секунд. Проверьте подключение и повторите попытку.</string>
 </resources>

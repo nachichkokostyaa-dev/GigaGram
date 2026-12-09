@@ -12197,4 +12197,7 @@
     <string name="GigaModelRetry">Download failed. Tap to retry.</string>
     <string name="GigaReduceEffects">Reduce visual effects</string>
     <string name="GigaReduceEffectsInfo">Reduces chat blur, glass effects and the message deletion animation.</string>
+    <string name="GigaLoginOfficialSmsRequired">Telegram requires verification through the official app for this attempt. Sign in there first, then try requesting a code here again.</string>
+    <string name="GigaLoginCodeFailed">Could not request the sign-in code from Telegram.</string>
+    <string name="GigaLoginCodeTimeout">Telegram did not respond within 30 seconds. Check your connection and try again.</string>
 </resources>
