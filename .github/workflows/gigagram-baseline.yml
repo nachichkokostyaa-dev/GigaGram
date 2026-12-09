@@ -1,0 +1,43 @@
+name: GigaGram baseline build
+on:
+  push:
+    branches: [gigagram-dev]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: gigagram-baseline
+  cancel-in-progress: true
+jobs:
+  baseline:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - name: Checkout upstream and submodules
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          fetch-depth: 1
+          persist-credentials: false
+      - name: Configure Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Install Android toolchain
+        shell: bash
+        run: |
+          sdkmanager "platforms;android-36" "build-tools;36.0.0" "ndk;27.2.12479018" "cmake;3.22.1"
+          printf 'sdk.dir=%s\n' "$ANDROID_HOME" > local.properties
+          df -h
+      - name: Compile official baseline (not for distribution)
+        shell: bash
+        run: |
+          chmod +x gradlew
+          ./gradlew :TMessagesProj_AppStandalone:assembleAfatStandalone --no-daemon --no-parallel --max-workers=2 -Dorg.gradle.jvmargs="-Xmx6g -XX:MaxMetaspaceSize=1g" --stacktrace
+      - name: Verify APK was built
+        shell: bash
+        run: |
+          find TMessagesProj_AppStandalone/build/outputs/apk -type f -name '*.apk' -print | tee baseline-apks.txt
+          test -s baseline-apks.txt
+          echo "Baseline only: no APK published until GigaGram uses its own app identity and signing."
