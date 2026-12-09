@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="GigaSettings" translatable="false">GigaGram</string>
+    <string name="GigaSettingsDescription">Round video features</string>
+    <string name="GigaRoundVideos">Round videos</string>
+    <string name="GigaCameraMenu">Camera selection menu</string>
+    <string name="GigaZoomControls">Zoom controls</string>
+    <string name="GigaRememberZoom">Remember zoom for each camera</string>
+    <string name="GigaCameraFront">Front camera</string>
+    <string name="GigaCameraRear">Rear camera</string>
+    <string name="GigaCameraMenuHint">Tap the camera switch while recording to choose a camera.</string>
+    <string name="GigaNextCamera">Camera for next recording</string>
+</resources>

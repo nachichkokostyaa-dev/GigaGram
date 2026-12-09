@@ -28,6 +28,15 @@ public final class SharedSettings {
     public static final BooleanSetting roundVideoComposition =
         BooleanSetting.of("round_video_composition", true);
 
+    public static final BooleanSetting gigaRoundCameraMenu =
+        BooleanSetting.of("giga_round_camera_menu", true);
+
+    public static final BooleanSetting gigaRoundZoomControls =
+        BooleanSetting.of("giga_round_zoom_controls", true);
+
+    public static final BooleanSetting gigaRoundRememberZoom =
+        BooleanSetting.of("giga_round_remember_zoom", true);
+
     public static final EnumSetting<RoundVideoSession.CameraFacing> roundVideoLastCamera =
         EnumSetting.of("round_video_last_camera", RoundVideoSession.CameraFacing.FRONT);
 

@@ -22,6 +22,7 @@ import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.TextureView;
 import android.view.View;
+import android.view.ViewGroup;
 import android.view.ViewOutlineProvider;
 import android.view.WindowManager;
 import android.view.animation.DecelerateInterpolator;
@@ -254,7 +255,7 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
                 LocaleController.getString(R.string.AccDescrSwitchCamera)
         );
         buttonsLayout.addView(switchCameraButton, LayoutHelper.createLinear(44, 44));
-        switchCameraButton.setOnClickListener(view -> switchCamera());
+        switchCameraButton.setOnClickListener(view -> onCameraButtonClick());
 
         flashButton = new FlashViews.ImageViewInvertable(context);
         flashButton.setScaleType(ImageView.ScaleType.CENTER);
@@ -294,7 +295,7 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
         gigaZoomView.setVisibility(INVISIBLE);
         addView(gigaZoomView, LayoutHelper.createFrame(
                 LayoutHelper.MATCH_PARENT, 100, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL,
-                44, 0, 44, 50));
+                18, 0, 18, 49));
         textureView.setOnTouchListener(this::handleZoomTouch);
         super.setVisibility(INVISIBLE);
     }
@@ -319,6 +320,7 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
     public void setVisibility(int visibility) {
         super.setVisibility(visibility);
         buttonsLayout.setAlpha(0f);
+        gigaZoomView.setAlpha(0f);
         cameraContainer.setAlpha(0f);
         cameraContainer.setScaleX(setVisibilityFromPause ? 1f : 0.1f);
         cameraContainer.setScaleY(setVisibilityFromPause ? 1f : 0.1f);
@@ -453,6 +455,7 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
         visibilityAnimator = new AnimatorSet();
         visibilityAnimator.playTogether(
                 ObjectAnimator.ofFloat(buttonsLayout, View.ALPHA, open ? 1f : 0f),
+                ObjectAnimator.ofFloat(gigaZoomView, View.ALPHA, open ? 1f : 0f),
                 ObjectAnimator.ofFloat(cameraContainer, View.ALPHA, open ? 1f : 0f),
                 ObjectAnimator.ofFloat(cameraContainer, View.SCALE_X, open ? 1f : 0.1f),
                 ObjectAnimator.ofFloat(cameraContainer, View.SCALE_Y, open ? 1f : 0.1f),
@@ -633,21 +636,6 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
     }
 
     @Override
-    public boolean onTouchEvent(MotionEvent event) {
-        if (event.getAction() == MotionEvent.ACTION_DOWN
-                && event.getY() > getMeasuredHeight() - getPaddingBottom()) {
-            return false;
-        }
-        return true;
-    }
-
-    @Override
-    public boolean onInterceptTouchEvent(MotionEvent event) {
-        if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(true);
-        return super.onInterceptTouchEvent(event);
-    }
-
-    @Override
     protected void onDetachedFromWindow() {
         super.onDetachedFromWindow();
         setScreenFlashEnabled(false);
@@ -674,10 +662,12 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
 
     @Override
     protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
-        int newSize = MeasureSpec.getSize(heightMeasureSpec) - getPaddingBottom()
-                > MeasureSpec.getSize(widthMeasureSpec) * 1.3f
+        int availableHeight = MeasureSpec.getSize(heightMeasureSpec) - getPaddingBottom();
+        int width = MeasureSpec.getSize(widthMeasureSpec);
+        int targetSize = availableHeight > width * 1.3f
                 ? AndroidUtilities.roundPlayingMessageSize
                 : AndroidUtilities.roundMessageSize;
+        int newSize = Math.min(targetSize, Math.max(dp(96), availableHeight - dp(180)));
         if (textureViewSize != newSize) {
             textureViewSize = newSize;
             cameraContainer.getLayoutParams().width = newSize + dp(28);
@@ -685,10 +675,10 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
             ((LayoutParams) muteImageView.getLayoutParams()).topMargin = newSize / 2 - dp(24);
         }
         super.onMeasure(widthMeasureSpec, heightMeasureSpec);
-        int width = MeasureSpec.makeMeasureSpec(getMeasuredWidth(), MeasureSpec.EXACTLY);
-        int height = MeasureSpec.makeMeasureSpec(getMeasuredHeight(), MeasureSpec.EXACTLY);
-        flashViews.backgroundView.measure(width, height);
-        flashViews.foregroundView.measure(width, height);
+        int flashWidth = MeasureSpec.makeMeasureSpec(getMeasuredWidth(), MeasureSpec.EXACTLY);
+        int flashHeight = MeasureSpec.makeMeasureSpec(getMeasuredHeight(), MeasureSpec.EXACTLY);
+        flashViews.backgroundView.measure(flashWidth, flashHeight);
+        flashViews.foregroundView.measure(flashWidth, flashHeight);
     }
 
     private boolean isRecordingState() {
@@ -1000,15 +990,34 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
         return info;
     }
 
-    private void switchCamera() {
-        if (session == null || stateInfo == null || capabilities == null
-                || !stateInfo.canControlCamera() || cameraFlipInProgress) {
+    private void onCameraButtonClick() {
+        if (capabilities == null || !canChangeCamera()) return;
+        RoundVideoSession.CameraFacing facing = capabilities.getRequestedFacing();
+        if (!SharedSettings.gigaRoundCameraMenu.get() || !(parentView instanceof ViewGroup)) {
+            switchCamera(facing == RoundVideoSession.CameraFacing.FRONT
+                    ? RoundVideoSession.CameraFacing.BACK : RoundVideoSession.CameraFacing.FRONT);
             return;
         }
-        RoundVideoSession.CameraFacing facing =
-                capabilities.getRequestedFacing() == RoundVideoSession.CameraFacing.FRONT
-                        ? RoundVideoSession.CameraFacing.BACK
-                        : RoundVideoSession.CameraFacing.FRONT;
+        ItemOptions.makeOptions((ViewGroup) parentView, resourcesProvider, switchCameraButton)
+                .setMinWidth(176)
+                .setDimAlpha(0)
+                .setDrawScrim(false)
+                .allowShowingOnTopOfKeyboard()
+                .forceTop(true)
+                .add(R.drawable.msg_contact, LocaleController.getString(R.string.GigaCameraFront),
+                        () -> switchCamera(RoundVideoSession.CameraFacing.FRONT))
+                .add(R.drawable.msg_camera, LocaleController.getString(R.string.GigaCameraRear),
+                        () -> switchCamera(RoundVideoSession.CameraFacing.BACK))
+                .show();
+    }
+
+    private boolean canChangeCamera() {
+        return session != null && stateInfo != null
+                && stateInfo.canControlCamera() && !cameraFlipInProgress;
+    }
+
+    private void switchCamera(RoundVideoSession.CameraFacing facing) {
+        if (!canChangeCamera() || capabilities == null || facing == capabilities.getRequestedFacing()) return;
         if (session.setCameraFacing(facing)) {
             switchCameraDrawable.setCurrentFrame(0);
             switchCameraDrawable.start();
@@ -1064,7 +1073,7 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
         boolean available = controls && capabilities != null && capabilities.isZoomSupported()
                 && capabilities.getActiveFacing() != null
                 && capabilities.getRequestedFacing() == capabilities.getActiveFacing();
-        gigaZoomView.setVisibility(available ? VISIBLE : INVISIBLE);
+        gigaZoomView.setVisibility(available && SharedSettings.gigaRoundZoomControls.get() ? VISIBLE : INVISIBLE);
         if (!available) {
             zoomAppliedFacing = null;
             return;
@@ -1073,8 +1082,10 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
         if (zoomAppliedFacing != facing) {
             zoomAppliedFacing = facing;
             boolean front = facing == RoundVideoSession.CameraFacing.FRONT;
-            float stored = getContext().getSharedPreferences("gigagram_round_zoom", 0)
-                    .getFloat(front ? "front" : "back", 1f);
+            float stored = SharedSettings.gigaRoundRememberZoom.get()
+                    ? getContext().getSharedPreferences("gigagram_round_zoom", Context.MODE_PRIVATE)
+                            .getFloat(front ? "front" : "back", 1f)
+                    : 1f;
             gigaZoomView.bind(capabilities.getMinimumZoomRatio(), capabilities.getMaximumZoomRatio(), stored);
             applyGigaZoomRatio(gigaZoomView.getRatio());
         }
@@ -1091,9 +1102,11 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
         if (session.setZoom(progress)) {
             zoomProgress = progress;
             gigaZoomView.setRatio(ratio);
-            getContext().getSharedPreferences("gigagram_round_zoom", 0).edit()
-                    .putFloat(capabilities.getActiveFacing() == RoundVideoSession.CameraFacing.FRONT
-                            ? "front" : "back", ratio).apply();
+            if (SharedSettings.gigaRoundRememberZoom.get()) {
+                getContext().getSharedPreferences("gigagram_round_zoom", Context.MODE_PRIVATE).edit()
+                        .putFloat(capabilities.getActiveFacing() == RoundVideoSession.CameraFacing.FRONT
+                                ? "front" : "back", ratio).apply();
+            }
         }
     }
 
@@ -1114,6 +1127,7 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
             return false;
         }
         if (event.getActionMasked() == MotionEvent.ACTION_DOWN) {
+            view.getParent().requestDisallowInterceptTouchEvent(true);
             if (zoomResetAnimator != null) zoomResetAnimator.cancel();
             pinchZoomActive = false;
             zoomPointerId1 = event.getPointerId(0);

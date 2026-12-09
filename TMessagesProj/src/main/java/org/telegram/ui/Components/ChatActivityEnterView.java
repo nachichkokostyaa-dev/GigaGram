@@ -4480,6 +4480,11 @@ public class ChatActivityEnterView extends FrameLayout implements
                     }
                     return true;
                 } else if (motionEvent.getAction() == MotionEvent.ACTION_UP || motionEvent.getAction() == MotionEvent.ACTION_CANCEL) {
+                    if (motionEvent.getActionMasked() == MotionEvent.ACTION_CANCEL && recordAudioVideoRunnableStarted) {
+                        AndroidUtilities.cancelRunOnUIThread(recordAudioVideoRunnable);
+                        recordAudioVideoRunnableStarted = false;
+                        return true;
+                    }
                     // [DICTATION] released on the "→A" target → the recording turns into dictation
                     final boolean dictRelease = motionEvent.getAction() == MotionEvent.ACTION_UP && dictHover && recordingAudioVideo;
                     dictAiming = dictHover = false;
@@ -4532,25 +4537,12 @@ public class ChatActivityEnterView extends FrameLayout implements
                     } else {
                         if (recordAudioVideoRunnableStarted) {
                             AndroidUtilities.cancelRunOnUIThread(recordAudioVideoRunnable);
+                            recordAudioVideoRunnableStarted = false;
                             if (dictHoldMode && !dictVideoAllowed) {
                                 // [DICT-VOICE] a tap: no video mode to switch to (it's forbidden too), nothing to say
                             } else if ((sendVoiceEnabled || dictHoldMode) && sendRoundEnabled) { // [DICT-HOLD] dictation ⇄ round video
                                 delegate.onSwitchRecordMode(!isInVideoMode());
                                 setRecordVideoButtonVisible(!isInVideoMode(), true);
-                                if (isInVideoMode()) {
-                                    AndroidUtilities.runOnUIThread(() -> {
-                                        if (!isInVideoMode() || recordingAudioVideo || !audioVideoButtonContainer.isShown()) return;
-                                        boolean ru = java.util.Locale.getDefault().getLanguage().equals("ru");
-                                        ItemOptions.makeOptions(sizeNotifierLayout, resourcesProvider, audioVideoButtonContainer)
-                                                .add(ru ? "Фронтальная" : "Front camera", () ->
-                                                        org.telegram.utils.settings.SharedSettings.roundVideoLastCamera.set(
-                                                                org.telegram.utils.recorder.round.RoundVideoSession.CameraFacing.FRONT))
-                                                .add(ru ? "Основная" : "Rear camera", () ->
-                                                        org.telegram.utils.settings.SharedSettings.roundVideoLastCamera.set(
-                                                                org.telegram.utils.recorder.round.RoundVideoSession.CameraFacing.BACK))
-                                                .show();
-                                    }, 180);
-                                }
                             } else {
                                 delegate.needShowMediaBanHint();
                             }

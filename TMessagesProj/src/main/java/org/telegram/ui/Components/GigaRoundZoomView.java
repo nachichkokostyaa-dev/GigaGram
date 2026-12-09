@@ -74,7 +74,7 @@ final class GigaRoundZoomView extends View {
     }
     private void pill(Canvas c,float l,float t,float r,float b,int color){
         paint.setColor(color);paint.setStyle(Paint.Style.FILL);
-        rect.set(l,t,r,b);c.drawRoundRect(rect,dp(28),dp(28),paint);
+        rect.set(l,t,r,b);c.drawRoundRect(rect,dp(20),dp(20),paint);
     }
     private void text(Canvas c,String s,float x,float y,float sp,int color,boolean bold){
         paint.setColor(color);paint.setStyle(Paint.Style.FILL);
@@ -83,8 +83,8 @@ final class GigaRoundZoomView extends View {
         paint.setTextSize(sp*getResources().getDisplayMetrics().scaledDensity);
         c.drawText(s,x,y-(paint.ascent()+paint.descent())/2f,paint);
     }
-    private float presetWidth(){return Math.min(getWidth()-dp(8),dp(49)*Math.max(1,presets.size()));}
-    private float wheelWidth(){return Math.min(getWidth()-dp(8),dp(280));}
+    private float presetWidth(){return Math.min(getWidth()-dp(8),dp(47)*Math.max(1,presets.size()));}
+    private float wheelWidth(){return Math.min(getWidth()-dp(8),dp(254));}
     @Override protected void onDraw(Canvas c){
         super.onDraw(c);
         if(presets.isEmpty())return;
@@ -97,7 +97,10 @@ final class GigaRoundZoomView extends View {
                 if(Math.abs(Math.log(presets.get(i)/ratio))<Math.abs(Math.log(presets.get(selected)/ratio)))selected=i;
             for(int i=0;i<presets.size();i++){
                 float x=left+step*(i+.5f);boolean active=i==selected;
-                if(active){paint.setColor(accent);c.drawCircle(x,cy,Math.min(dp(22),step/2-dp(1)),paint);}
+                if(active){
+                    float half = Math.min(dp(19), step / 2f - dp(2));
+                    pill(c, x - half, cy - dp(18), x + half, cy + dp(18), accent);
+                }
                 String label=active?format(ratio)+"×":format(presets.get(i));
                 if(!active&&label.startsWith("0")&&label.length()>1)label=label.substring(1);
                 text(c,label,x,cy,14,active?Color.WHITE:foreground,active);
@@ -152,7 +155,8 @@ final class GigaRoundZoomView extends View {
                     int i=(int)((x-left)/(pw/presets.size()));
                     if(x>=left&&x<=left+pw&&i>=0&&i<presets.size()){
                         float chosen=presets.get(i);
-                        if(Math.abs(chosen-ratio)<.05f)expanded=true;else select(chosen);
+                        if (Math.abs(chosen-ratio)<.05f) expanded=true;
+                        else select(chosen);
                     }
                     performClick();
                 }
