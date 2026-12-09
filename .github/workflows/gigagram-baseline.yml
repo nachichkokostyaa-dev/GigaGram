@@ -14,21 +14,37 @@ jobs:
     timeout-minutes: 120
     steps:
       - name: Checkout upstream and submodules
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
         with:
           submodules: recursive
           fetch-depth: 1
           persist-credentials: false
       - name: Configure Java
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
       - name: Install Android toolchain
         shell: bash
         run: |
-          sdkmanager "platforms;android-36" "build-tools;36.0.0" "ndk;27.2.12479018" "cmake;3.22.1"
-          printf 'sdk.dir=%s\n' "$ANDROID_HOME" > local.properties
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$HOME/android-sdk}}"
+          mkdir -p "$SDK_ROOT"
+          SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -x "$SDKMANAGER" ]; then
+            TMP_SDK="$(mktemp -d)"
+            curl --fail --location --retry 3 "https://dl.google.com/android/repository/commandlinetools-linux-15859902_latest.zip" -o "$TMP_SDK/tools.zip"
+            unzip -q "$TMP_SDK/tools.zip" -d "$TMP_SDK"
+            mkdir -p "$SDK_ROOT/cmdline-tools"
+            mv "$TMP_SDK/cmdline-tools" "$SDK_ROOT/cmdline-tools/latest"
+            rm -rf "$TMP_SDK"
+          fi
+          set +o pipefail
+          yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses
+          set -o pipefail
+          "$SDKMANAGER" --sdk_root="$SDK_ROOT" "platforms;android-36" "build-tools;36.0.0" "ndk;27.2.12479018" "cmake;3.22.1"
+          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
+          printf 'sdk.dir=%s\n' "$SDK_ROOT" > local.properties
           df -h
       - name: Compile official baseline (not for distribution)
         shell: bash
