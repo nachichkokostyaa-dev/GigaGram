@@ -1217,7 +1217,7 @@ public class ChatActivityEnterView extends FrameLayout implements
         }
         roundCameraGestureHandled = true;
         roundCameraOptions = ItemOptions.makeOptions(sizeNotifierLayout, resourcesProvider, audioVideoButtonContainer)
-                .setMinWidth(176)
+                .setMinWidth(205)
                 .setGravity(Gravity.RIGHT)
                 .setDimAlpha(0)
                 .setDrawScrim(false)

@@ -2,6 +2,7 @@ package org.telegram.utils.recorder.round;
 
 import android.content.Context;
 import android.graphics.Matrix;
+import android.media.MediaCodecInfo;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Handler;
@@ -34,6 +35,8 @@ public final class RoundVideoSession {
 
     /** Square resolution written by the video encoder. */
     public enum OutputResolution {
+        /** 720 x 720 output. */
+        P720(720),
         /** 480 x 480 output. */
         P480(480),
         /** 360 x 360 output. */
@@ -53,9 +56,9 @@ public final class RoundVideoSession {
 
     /** Preferred Camera2 source resolution relative to the encoded output. */
     public enum CameraResolution {
-        /** Uses a source crop twice the output size. */
+        /** Uses a larger source crop up to 1080 pixels. */
         HIGH,
-        /** Uses a 720 crop for 480 output or tries 540 then 480 for 360 output. */
+        /** Prefers a source crop 1.5 times the output size, up to 960 pixels. */
         MEDIUM,
         /** Prefers a source crop equal to the output size. */
         LOW
@@ -604,10 +607,27 @@ public final class RoundVideoSession {
                 ? this.context.getCacheDir()
                 : builder.outputDirectory;
         requestedFacing = builder.initialFacing;
-        outputResolution = builder.outputResolution;
-        videoBitrate = builder.videoBitrate;
+        OutputResolution resolution = builder.outputResolution;
+        int bitrate = builder.videoBitrate;
+        FrameRate frameRate = builder.frameRate;
+        if (resolution == OutputResolution.P720 || bitrate > 2_000_000) {
+            MediaCodecInfo.VideoCapabilities encoder = RoundVideoCodecRecorder.getAvcVideoCapabilities();
+            if (resolution == OutputResolution.P720 && (encoder == null
+                    || !encoder.areSizeAndRateSupported(720, 720, FrameRate.FPS_30.getValue()))) {
+                resolution = OutputResolution.P480;
+            }
+            int size = resolution.getSize();
+            if (frameRate == FrameRate.FPS_60 && encoder != null
+                    && !encoder.areSizeAndRateSupported(size, size, frameRate.getValue())) {
+                frameRate = FrameRate.FPS_30;
+            }
+            bitrate = encoder == null ? Math.min(bitrate, 2_000_000)
+                    : encoder.getBitrateRange().clamp(bitrate);
+        }
+        outputResolution = resolution;
+        videoBitrate = bitrate;
         requestedCameraResolution = builder.cameraResolution;
-        requestedFrameRate = builder.frameRate;
+        requestedFrameRate = frameRate;
         maximumDurationMs = builder.maximumDurationMs;
         compositionEnabled = builder.compositionEnabled;
         appendOnlyOutput = builder.appendOnlyOutput;

@@ -22,7 +22,6 @@ import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.TextureView;
 import android.view.View;
-import android.view.ViewGroup;
 import android.view.ViewOutlineProvider;
 import android.view.WindowManager;
 import android.view.animation.DecelerateInterpolator;
@@ -78,6 +77,8 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
     private final TextureView textureView;
     private final BackupImageView textureOverlayView;
     private final LinearLayout buttonsLayout;
+    private static final int ZOOM_BOTTOM_MARGIN_DP = 49;
+    private static final int ZOOM_PREVIEW_GAP_DP = 8;
     private final GigaRoundZoomView gigaZoomView;
     private final FlashViews.ImageViewInvertable switchCameraButton;
     private final FlashViews.ImageViewInvertable flashButton;
@@ -295,7 +296,7 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
         gigaZoomView.setVisibility(INVISIBLE);
         addView(gigaZoomView, LayoutHelper.createFrame(
                 LayoutHelper.MATCH_PARENT, 100, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL,
-                18, 0, 18, 49));
+                18, 0, 18, ZOOM_BOTTOM_MARGIN_DP));
         textureView.setOnTouchListener(this::handleZoomTouch);
         super.setVisibility(INVISIBLE);
     }
@@ -404,11 +405,10 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
         progressView.setProgress(0f);
         showInitialPlaceholder();
         upload = new TelegramRoundVideoUpload(currentAccount, secretChat);
-        activeOutputResolution = SharedSettings.roundVideoOutputResolution.get();
         session = new RoundVideoSession.Builder(getContext(), textureView)
                 .setOutputDirectory(new File(ApplicationLoader.getFilesDirFixed(), "cache"))
                 .setInitialFacing(SharedSettings.roundVideoLastCamera.get())
-                .setOutputResolution(activeOutputResolution)
+                .setOutputResolution(SharedSettings.roundVideoOutputResolution.get())
                 .setVideoBitrate(SharedSettings.roundVideoVideoBitrate.get())
                 .setCameraResolution(SharedSettings.roundVideoCameraResolution.get())
                 .setFrameRate(SharedSettings.roundVideoFrameRate.get())
@@ -418,6 +418,7 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
                 .setOutputListener(upload)
                 .setScreenFlashController(this::setScreenFlashEnabled)
                 .build();
+        activeOutputResolution = session.getOutputResolution();
         MediaController.getInstance().requestRecordAudioFocus(true);
         session.start();
         startAnimation(true, fromPaused);
@@ -668,6 +669,11 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
                 ? AndroidUtilities.roundPlayingMessageSize
                 : AndroidUtilities.roundMessageSize;
         int newSize = Math.min(targetSize, Math.max(dp(96), availableHeight - dp(180)));
+        if (SharedSettings.gigaRoundZoomControls.get()) {
+            int roomForPreview = availableHeight - zoomPreviewReserve() - getPaddingTop()
+                    - AndroidUtilities.statusBarHeight - dp(28);
+            newSize = Math.max(1, Math.min(newSize, roomForPreview));
+        }
         if (textureViewSize != newSize) {
             textureViewSize = newSize;
             cameraContainer.getLayoutParams().width = newSize + dp(28);
@@ -679,6 +685,21 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
         int flashHeight = MeasureSpec.makeMeasureSpec(getMeasuredHeight(), MeasureSpec.EXACTLY);
         flashViews.backgroundView.measure(flashWidth, flashHeight);
         flashViews.foregroundView.measure(flashWidth, flashHeight);
+    }
+
+    private int zoomPreviewReserve() {
+        return dp(ZOOM_BOTTOM_MARGIN_DP + GigaRoundZoomView.CONTENT_TOP_INSET_DP + ZOOM_PREVIEW_GAP_DP);
+    }
+
+    @Override
+    protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
+        super.onLayout(changed, left, top, right, bottom);
+        if (SharedSettings.gigaRoundZoomControls.get()) {
+            int previewBottom = getHeight() - getPaddingBottom() - zoomPreviewReserve();
+            int offset = Math.min(0, previewBottom - cameraContainer.getBottom());
+            cameraContainer.offsetTopAndBottom(offset);
+            muteImageView.offsetTopAndBottom(offset);
+        }
     }
 
     private boolean isRecordingState() {
@@ -991,33 +1012,12 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
     }
 
     private void onCameraButtonClick() {
-        if (capabilities == null || !canChangeCamera()) return;
-        RoundVideoSession.CameraFacing facing = capabilities.getRequestedFacing();
-        if (!SharedSettings.gigaRoundCameraMenu.get() || !(parentView instanceof ViewGroup)) {
-            switchCamera(facing == RoundVideoSession.CameraFacing.FRONT
-                    ? RoundVideoSession.CameraFacing.BACK : RoundVideoSession.CameraFacing.FRONT);
+        if (capabilities == null || session == null || stateInfo == null
+                || !stateInfo.canControlCamera() || cameraFlipInProgress) {
             return;
         }
-        ItemOptions.makeOptions((ViewGroup) parentView, resourcesProvider, switchCameraButton)
-                .setMinWidth(176)
-                .setDimAlpha(0)
-                .setDrawScrim(false)
-                .allowShowingOnTopOfKeyboard()
-                .forceTop(true)
-                .add(R.drawable.msg_contact, LocaleController.getString(R.string.GigaCameraFront),
-                        () -> switchCamera(RoundVideoSession.CameraFacing.FRONT))
-                .add(R.drawable.msg_camera, LocaleController.getString(R.string.GigaCameraRear),
-                        () -> switchCamera(RoundVideoSession.CameraFacing.BACK))
-                .show();
-    }
-
-    private boolean canChangeCamera() {
-        return session != null && stateInfo != null
-                && stateInfo.canControlCamera() && !cameraFlipInProgress;
-    }
-
-    private void switchCamera(RoundVideoSession.CameraFacing facing) {
-        if (!canChangeCamera() || capabilities == null || facing == capabilities.getRequestedFacing()) return;
+        RoundVideoSession.CameraFacing facing = capabilities.getRequestedFacing() == RoundVideoSession.CameraFacing.FRONT
+                ? RoundVideoSession.CameraFacing.BACK : RoundVideoSession.CameraFacing.FRONT;
         if (session.setCameraFacing(facing)) {
             switchCameraDrawable.setCurrentFrame(0);
             switchCameraDrawable.start();

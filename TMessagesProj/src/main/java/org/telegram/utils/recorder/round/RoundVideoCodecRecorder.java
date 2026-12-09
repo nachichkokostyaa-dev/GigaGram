@@ -5,6 +5,7 @@ import android.media.AudioRecord;
 import android.media.AudioTimestamp;
 import android.media.MediaCodec;
 import android.media.MediaCodecInfo;
+import android.media.MediaCodecList;
 import android.media.MediaFormat;
 import android.media.MediaRecorder;
 import android.os.Build;
@@ -13,6 +14,7 @@ import android.os.SystemClock;
 import android.view.Surface;
 
 import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
 
 import java.io.IOException;
 import java.nio.ByteBuffer;
@@ -300,6 +302,23 @@ final class RoundVideoCodecRecorder implements RoundVideoGlProcessor.FrameTiming
         ByteBuffer sps = format.getByteBuffer("csd-0");
         ByteBuffer pps = format.getByteBuffer("csd-1");
         return (sps == null ? 0 : sps.remaining()) + (pps == null ? 0 : pps.remaining());
+    }
+
+    @Nullable
+    static MediaCodecInfo.VideoCapabilities getAvcVideoCapabilities() {
+        try {
+            for (MediaCodecInfo info : new MediaCodecList(MediaCodecList.REGULAR_CODECS).getCodecInfos()) {
+                if (!info.isEncoder()) continue;
+                for (String type : info.getSupportedTypes()) {
+                    if (MediaFormat.MIMETYPE_VIDEO_AVC.equalsIgnoreCase(type)) {
+                        return info.getCapabilitiesForType(type).getVideoCapabilities();
+                    }
+                }
+            }
+        } catch (RuntimeException ignored) {
+            // Use the standard recording profile if the system can't describe its AVC encoder.
+        }
+        return null;
     }
 
     private void createVideoEncoder() throws IOException {

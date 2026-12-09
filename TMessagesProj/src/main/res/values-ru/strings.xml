@@ -265,11 +265,22 @@
     <string name="RemindDayYearAt">\'Напомнить\' d MMM yyyy \'в\' HH:mm</string>
     <string name="GigaSettingsDescription">Функции записи кружочков</string>
     <string name="GigaRoundVideos">Видеокружочки</string>
-    <string name="GigaCameraMenu">Меню выбора камеры</string>
+    <string name="GigaCameraMenu">Выбор камеры до записи</string>
     <string name="GigaZoomControls">Кнопки и шкала зума</string>
-    <string name="GigaRememberZoom">Запоминать зум для каждой камеры</string>
+    <string name="GigaRememberZoom">Помнить зум для камер</string>
     <string name="GigaCameraFront">Фронтальная</string>
     <string name="GigaCameraRear">Основная</string>
     <string name="GigaCameraMenuHint">Удерживайте кнопку кружочка, затем выберите камеру для начала записи.</string>
-    <string name="GigaNextCamera">Камера для следующей записи</string>
+    <string name="GigaNextCamera">Стартовая камера</string>
+    <string name="GigaRecordingQuality">Качество записи</string>
+    <string name="GigaRecordingQualityInfo">Разрешение 720 × 720, частота 60 кадров/с и повышенный битрейт зависят от устройства. При записи используются поддерживаемые параметры.</string>
+    <string name="RoundVideoSettings">Видеосообщения</string>
+    <string name="RoundVideoGeneral">Параметры записи</string>
+    <string name="RoundVideoOutputResolution">Разрешение выхода</string>
+    <string name="RoundVideoCameraResolution">Разрешение камеры</string>
+    <string name="RoundVideoCameraResolutionHigh">Высокое</string>
+    <string name="RoundVideoCameraResolutionMedium">Среднее</string>
+    <string name="RoundVideoCameraResolutionLow">Низкое</string>
+    <string name="RoundVideoFrameRate">Частота кадров</string>
+    <string name="RoundVideoBitrate">Битрейт видео</string>
 </resources>

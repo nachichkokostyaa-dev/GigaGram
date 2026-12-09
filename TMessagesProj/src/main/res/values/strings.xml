@@ -12178,11 +12178,13 @@
     <string name="GigaSettings" translatable="false">GigaGram</string>
     <string name="GigaSettingsDescription">Round video features</string>
     <string name="GigaRoundVideos">Round videos</string>
-    <string name="GigaCameraMenu">Camera selection menu</string>
+    <string name="GigaCameraMenu">Camera choice before recording</string>
     <string name="GigaZoomControls">Zoom controls</string>
     <string name="GigaRememberZoom">Remember zoom for each camera</string>
     <string name="GigaCameraFront">Front camera</string>
     <string name="GigaCameraRear">Rear camera</string>
     <string name="GigaCameraMenuHint">Touch and hold the video message button, then choose a camera to start recording.</string>
     <string name="GigaNextCamera">Camera for next recording</string>
+    <string name="GigaRecordingQuality">Recording quality</string>
+    <string name="GigaRecordingQualityInfo">720 × 720, 60 FPS and higher bitrates depend on the device. Recording uses a supported resolution, frame rate and bitrate.</string>
 </resources>

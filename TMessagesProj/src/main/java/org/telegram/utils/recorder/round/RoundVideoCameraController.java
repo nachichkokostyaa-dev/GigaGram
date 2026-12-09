@@ -2915,13 +2915,15 @@ final class RoundVideoCameraController {
             @NonNull RoundVideoSession.OutputResolution outputResolution,
             @NonNull RoundVideoSession.CameraResolution cameraResolution
     ) {
-        if (cameraResolution == RoundVideoSession.CameraResolution.LOW) {
-            return outputResolution.getSize();
+        int size = outputResolution.getSize();
+        switch (cameraResolution) {
+            case HIGH:
+                return Math.min(size * 2, 1080);
+            case MEDIUM:
+                return Math.min(size * 3 / 2, 960);
+            default:
+                return size;
         }
-        if (outputResolution == RoundVideoSession.OutputResolution.P480) {
-            return cameraResolution == RoundVideoSession.CameraResolution.HIGH ? 960 : 720;
-        }
-        return cameraResolution == RoundVideoSession.CameraResolution.HIGH ? 720 : 540;
     }
 
     private static boolean isValidTierSize(@NonNull Size size, int cropSize) {

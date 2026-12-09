@@ -26,6 +26,7 @@ public class GigaSettingsActivity extends BaseFragment {
     private static final int ZOOM_CONTROLS = 2;
     private static final int REMEMBER_ZOOM = 3;
     private static final int NEXT_CAMERA = 4;
+    private static final int RECORDING_QUALITY = 5;
 
     private UniversalRecyclerView listView;
 
@@ -77,9 +78,14 @@ public class GigaSettingsActivity extends BaseFragment {
         int facingLabel = SharedSettings.roundVideoLastCamera.get() == CameraFacing.FRONT
                 ? R.string.GigaCameraFront : R.string.GigaCameraRear;
         items.add(UItem.asButton(NEXT_CAMERA, getString(R.string.GigaNextCamera), getString(facingLabel)));
+        items.add(UItem.asButton(RECORDING_QUALITY, getString(R.string.GigaRecordingQuality)));
     }
 
     private void onItemClick(UItem item, View view, int position, float x, float y) {
+        if (item.id == RECORDING_QUALITY) {
+            presentFragment(new RoundVideoSettingsActivity());
+            return;
+        }
         if (item.id == NEXT_CAMERA && getParentActivity() != null) {
             showDialog(new AlertDialog.Builder(getParentActivity(), getResourceProvider())
                     .setTitle(getString(R.string.GigaNextCamera))

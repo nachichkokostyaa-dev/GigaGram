@@ -17,6 +17,9 @@ import java.util.TreeSet;
 
 /** GigaGram round-video zoom: fixed presets and a logarithmic precision wheel. */
 final class GigaRoundZoomView extends View {
+    private static final int SCALE_CENTER_INSET_DP = 28;
+    private static final int VALUE_BADGE_TOP_OFFSET_DP = 61;
+    static final int CONTENT_TOP_INSET_DP = SCALE_CENTER_INSET_DP + VALUE_BADGE_TOP_OFFSET_DP;
     interface Listener { void onZoom(float ratio); }
     private final Listener listener;
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -88,7 +91,7 @@ final class GigaRoundZoomView extends View {
     @Override protected void onDraw(Canvas c){
         super.onDraw(c);
         if(presets.isEmpty())return;
-        float cx=getWidth()/2f,cy=getHeight()-dp(28);
+        float cx=getWidth()/2f,cy=getHeight()-dp(SCALE_CENTER_INSET_DP);
         if(!expanded){
             float w=presetWidth(),left=cx-w/2f,step=w/presets.size();
             pill(c,left,cy-dp(24),left+w,cy+dp(24),surface);
@@ -109,7 +112,7 @@ final class GigaRoundZoomView extends View {
             float w=wheelWidth(),left=cx-w/2f;
             pill(c,left,cy-dp(24),left+w,cy+dp(24),surface);
             float labelHalf=Math.max(dp(25),dp(7)*(format(ratio).length()+1));
-            pill(c,cx-labelHalf,cy-dp(61),cx+labelHalf,cy-dp(35),accent);
+            pill(c,cx-labelHalf,cy-dp(VALUE_BADGE_TOP_OFFSET_DP),cx+labelHalf,cy-dp(35),accent);
             text(c,format(ratio)+"×",cx,cy-dp(48),14,Color.WHITE,true);
             float low=(float)Math.log(min),span=Math.max(.001f,(float)Math.log(max)-low);
             float scale=(w-dp(28))/span,current=(float)Math.log(ratio);
