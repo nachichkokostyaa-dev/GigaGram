@@ -10,7 +10,6 @@ import android.animation.ValueAnimator;
 import android.app.Activity;
 import android.content.Context;
 import android.graphics.Bitmap;
-import android.graphics.BitmapFactory;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Matrix;
@@ -41,7 +40,6 @@ import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.R;
 import org.telegram.utils.settings.SharedSettings;
 import org.telegram.messenger.UserConfig;
-import org.telegram.messenger.Utilities;
 import org.telegram.messenger.VideoEditedInfo;
 import org.telegram.messenger.utils.Choreographer60FpsContent;
 import org.telegram.ui.ActionBar.Theme;
@@ -53,7 +51,6 @@ import org.telegram.ui.Stories.recorder.FlashViews;
 import org.telegram.utils.recorder.round.RoundVideoSession;
 
 import java.io.File;
-import java.io.FileOutputStream;
 import java.util.ArrayList;
 
 /** Telegram UI adapter for the standalone Camera2 round-video session. */
@@ -63,7 +60,7 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
     private static final float ZOOM_GESTURE_EFFORT = 1.5f;
     private static final int SWITCH_PREVIEW_BITMAP_SIZE = 180;
     private static final long UI_FRAME_FALLBACK_DELAY_NS = 70_000_000L;
-    private static final long CAMERA_FLIP_MINIMUM_DURATION_MS = 580L;
+    private static final long CAMERA_SWITCH_FADE_MS = 160L;
 
     private final Delegate delegate;
     private final Theme.ResourcesProvider resourcesProvider;
@@ -104,7 +101,6 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
     private boolean sendDetached;
     private AnimatorSet visibilityAnimator;
     private ValueAnimator zoomResetAnimator;
-    private ValueAnimator cameraFlipAnimator;
     private RLottieDrawable switchCameraDrawable;
     private RLottieDrawable flashOnDrawable;
     private RLottieDrawable flashOffDrawable;
@@ -120,9 +116,7 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
     private boolean cameraFlipInProgress;
     private boolean cameraFlipSessionReady;
     private boolean cameraFlipFirstFrameReady;
-    private boolean cameraFlipAnimationCompleted;
     private long cameraFlipStartedRealtimeMs;
-    private int cameraFlipGeneration;
     private Bitmap lastBitmap;
     private long lastVisibleDurationMs;
     private float panTranslationY;
@@ -743,7 +737,7 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
             stateInfo = info;
             if (previous == RoundVideoSession.State.RECORDING
                     && info.getState() != RoundVideoSession.State.RECORDING) {
-                saveLastCameraBitmap(true);
+                lastBitmap = captureCameraFrame();
             }
             lastVisibleDurationMs = Math.max(lastVisibleDurationMs, info.getRecordedDurationMs());
             if (info.getState() == RoundVideoSession.State.RECORDING) {
@@ -794,15 +788,21 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
                 @NonNull RoundVideoSession.CameraCapabilities cameraCapabilities
         ) {
             capabilities = cameraCapabilities;
-            if (cameraCapabilities.getActiveFacing() != null) {
-                SharedSettings.roundVideoLastCamera.set(cameraCapabilities.getActiveFacing());
+            RoundVideoSession.CameraFacing facing = cameraCapabilities.getActiveFacing();
+            if (facing != null && facing != SharedSettings.roundVideoLastCamera.get()) {
+                SharedSettings.roundVideoLastCamera.set(facing);
             }
             updateButtons();
         }
 
         @Override
         public void onCameraSwitchStarted(@NonNull RoundVideoSession.CameraFacing facing) {
-            startCameraFlipAnimation(facing);
+            cameraFlipInProgress = true;
+            cameraFlipSessionReady = false;
+            cameraFlipFirstFrameReady = false;
+            cameraFlipStartedRealtimeMs = SystemClock.elapsedRealtime();
+            showCameraSwitchPlaceholder();
+            updateButtons();
         }
 
         @Override
@@ -1228,13 +1228,6 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
 
     private void showInitialPlaceholder() {
         if (drawInitialPlaceholder) return;
-        if (lastBitmap == null) {
-            try {
-                File file = new File(ApplicationLoader.getFilesDirFixed(), "icthumb.jpg");
-                lastBitmap = BitmapFactory.decodeFile(file.getAbsolutePath());
-            } catch (Throwable ignore) {
-            }
-        }
         if (lastBitmap != null) {
             textureOverlayView.setImageBitmap(lastBitmap);
         } else {
@@ -1259,88 +1252,26 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
     }
 
     private void showCameraSwitchPlaceholder() {
-        saveLastCameraBitmap(false);
-        if (lastBitmap == null) return;
-        textureOverlayView.setImageBitmap(lastBitmap);
+        Bitmap frame = captureCameraFrame();
+        if (frame == null) return;
+        drawInitialPlaceholder = false;
+        textureOverlayView.setImageBitmap(frame);
         switchPlaceholderVisible = true;
         textureOverlayView.animate().cancel();
         textureOverlayView.setAlpha(1f);
     }
 
-    private void startCameraFlipAnimation(
-            @NonNull RoundVideoSession.CameraFacing facing
-    ) {
-        cameraFlipGeneration++;
-        if (cameraFlipAnimator != null) {
-            cameraFlipAnimator.removeAllListeners();
-            cameraFlipAnimator.cancel();
-            cameraFlipAnimator = null;
-        }
-        cameraFlipInProgress = true;
-        cameraFlipSessionReady = false;
-        cameraFlipFirstFrameReady = false;
-        cameraFlipAnimationCompleted = false;
-        cameraFlipStartedRealtimeMs = SystemClock.elapsedRealtime();
-        showCameraSwitchPlaceholder();
-        previewContainer.animate().cancel();
-        previewContainer.setRotationY(0f);
-        previewContainer.setCameraDistance(previewContainer.getMeasuredHeight() * 8f);
-        int generation = cameraFlipGeneration;
-        cameraFlipAnimator = ValueAnimator.ofFloat(0f, 1f);
-        cameraFlipAnimator.setDuration(CAMERA_FLIP_MINIMUM_DURATION_MS);
-        cameraFlipAnimator.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
-        cameraFlipAnimator.addUpdateListener(animation -> {
-            if (generation != cameraFlipGeneration) return;
-            float progress = (float) animation.getAnimatedValue();
-            float rotation = progress < 0.5f ? progress : progress - 1f;
-            previewContainer.setRotationY(rotation * 180f);
-        });
-        cameraFlipAnimator.addListener(new AnimatorListenerAdapter() {
-            @Override
-            public void onAnimationEnd(Animator animation) {
-                if (generation != cameraFlipGeneration) return;
-                previewContainer.setRotationY(0f);
-                cameraFlipAnimationCompleted = true;
-                cameraFlipAnimator = null;
-                FileLog.d("RoundVideo camera flip visual animation completed: elapsedMs="
-                        + getCameraFlipElapsedMs());
-                maybeFinishCameraFlip();
-            }
-        });
-        cameraFlipAnimator.start();
-        FileLog.d("RoundVideo camera flip started: facing=" + facing
-                + ", minimumDurationMs=" + CAMERA_FLIP_MINIMUM_DURATION_MS);
-        updateButtons();
-    }
-
     private void maybeFinishCameraFlip() {
-        if (!cameraFlipInProgress
-                || !cameraFlipAnimationCompleted
-                || !cameraFlipSessionReady
-                || !cameraFlipFirstFrameReady) {
-            return;
+        if (cameraFlipInProgress && cameraFlipSessionReady && cameraFlipFirstFrameReady) {
+            cameraFlipInProgress = false;
+            updateButtons();
         }
-        cameraFlipInProgress = false;
-        FileLog.d("RoundVideo camera flip completed: elapsedMs="
-                + getCameraFlipElapsedMs());
-        updateButtons();
     }
 
     private void cancelCameraFlipAnimation() {
-        if (!cameraFlipInProgress && cameraFlipAnimator == null) return;
-        cameraFlipGeneration++;
-        if (cameraFlipAnimator != null) {
-            cameraFlipAnimator.removeAllListeners();
-            cameraFlipAnimator.cancel();
-            cameraFlipAnimator = null;
-        }
-        previewContainer.animate().cancel();
-        previewContainer.animate().setListener(null);
-        previewContainer.setRotationY(0f);
         cameraFlipInProgress = false;
         cameraFlipSessionReady = false;
         cameraFlipFirstFrameReady = false;
-        cameraFlipAnimationCompleted = false;
         hideCameraSwitchPlaceholder(false);
     }
 
@@ -1351,51 +1282,32 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
     }
 
     private void hideCameraSwitchPlaceholder(boolean animated) {
-        if (!switchPlaceholderVisible) return;
+        if (!switchPlaceholderVisible && animated) return;
         switchPlaceholderVisible = false;
         textureOverlayView.animate().cancel();
+        textureOverlayView.animate().withEndAction(null);
         if (animated) {
             textureOverlayView.animate()
                     .alpha(0f)
-                    .setDuration(120L)
+                    .setDuration(CAMERA_SWITCH_FADE_MS)
                     .setInterpolator(new DecelerateInterpolator())
+                    .withEndAction(() -> textureOverlayView.setImageBitmap((Bitmap) null))
                     .start();
-        } else {
+        } else if (!drawInitialPlaceholder) {
             textureOverlayView.setAlpha(0f);
+            textureOverlayView.setImageBitmap((Bitmap) null);
         }
     }
 
-    private void saveLastCameraBitmap(boolean persist) {
-        if (!textureView.isAvailable()) return;
-        Bitmap bitmap = textureView.getBitmap(
-                SWITCH_PREVIEW_BITMAP_SIZE,
-                SWITCH_PREVIEW_BITMAP_SIZE
-        );
-        if (bitmap == null) return;
-        try {
-            if (bitmap.getWidth() == 0
-                    || bitmap.getHeight() == 0
-                    || bitmap.getPixel(bitmap.getWidth() / 2, bitmap.getHeight() / 2) == 0) {
-                return;
-            }
-            bitmap = applyPreviewBitmapTransform(bitmap);
-            Utilities.stackBlurBitmap(bitmap, 15);
-            Bitmap previous = lastBitmap;
-            lastBitmap = bitmap;
-            if (previous != null && previous != bitmap && !previous.isRecycled()) {
-                previous.recycle();
-            }
-            if (persist) {
-                try (FileOutputStream stream = new FileOutputStream(
-                        new File(ApplicationLoader.getFilesDirFixed(), "icthumb.jpg")
-                )) {
-                    bitmap.compress(Bitmap.CompressFormat.JPEG, 87, stream);
-                } catch (Throwable ignore) {
-                }
-            }
-        } finally {
-            if (bitmap != lastBitmap) bitmap.recycle();
+    private Bitmap captureCameraFrame() {
+        if (!textureView.isAvailable()) return null;
+        Bitmap frame = textureView.getBitmap(SWITCH_PREVIEW_BITMAP_SIZE, SWITCH_PREVIEW_BITMAP_SIZE);
+        if (frame == null) return null;
+        if (frame.getPixel(frame.getWidth() / 2, frame.getHeight() / 2) == 0) {
+            frame.recycle();
+            return null;
         }
+        return applyPreviewBitmapTransform(frame);
     }
 
     private Bitmap applyPreviewBitmapTransform(@NonNull Bitmap source) {
@@ -1448,9 +1360,11 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
 
     private void onPreviewTextureInvalidated() {
         if (handlingPreviewTextureInvalidate || !isRecordingState()) return;
+        long nowNs = SystemClock.elapsedRealtimeNanos();
+        if (nowNs - lastPreviewUiFrameRealtimeNs < 8_000_000L) return;
         handlingPreviewTextureInvalidate = true;
         try {
-            lastPreviewUiFrameRealtimeNs = SystemClock.elapsedRealtimeNanos();
+            lastPreviewUiFrameRealtimeNs = nowNs;
             updateRecordingUiFrame();
         } finally {
             handlingPreviewTextureInvalidate = false;

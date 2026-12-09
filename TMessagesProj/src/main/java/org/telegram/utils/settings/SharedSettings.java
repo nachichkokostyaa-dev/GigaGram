@@ -1,6 +1,7 @@
 package org.telegram.utils.settings;
 
 import org.telegram.messenger.BuildConfig;
+import org.telegram.ui.Dictation.GigaAm;
 import org.telegram.ui.ActionBar.SimpleActionBarDoneButton;
 import org.telegram.utils.recorder.round.RoundVideoSession;
 import org.telegram.utils.recorder.audio.AudioRecordingSession;
@@ -27,6 +28,12 @@ public final class SharedSettings {
 
     public static final BooleanSetting roundVideoComposition =
         BooleanSetting.of("round_video_composition", true);
+
+    public static final EnumSetting<GigaAm.Engine> gigaTranscriptionEngine =
+        EnumSetting.of("giga_transcription_engine", GigaAm.Engine.TELEGRAM);
+
+    public static final BooleanSetting gigaReduceEffects =
+        BooleanSetting.of("giga_reduce_effects", false);
 
     public static final BooleanSetting gigaRoundCameraMenu =
         BooleanSetting.of("giga_round_camera_menu", true);

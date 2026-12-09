@@ -97,3 +97,5 @@
 # Use -keep to explicitly keep any other classes shrinking would remove
 #-dontoptimize
 #-dontobfuscate
+# Sherpa-ONNX looks up its Java configuration and result classes from JNI.
+-keep class com.k2fsa.sherpa.onnx.** { *; }

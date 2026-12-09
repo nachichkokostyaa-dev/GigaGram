@@ -1661,7 +1661,7 @@ public final class DictationAsr {
     /** The file → 16 kHz mono: an .ogg (Opus) voice message through {@link #nativeDecode}, anything else (a round video
      *  message's .mp4) through the platform's decoder; null on an OutOfMemoryError (a long message): this transcription
      *  fails, not the app. */
-    private static float[] decodeSafely(String path) {
+    static float[] decodeSafely(String path) {
         try {
             final File f = new File(path);
             if (isOgg(path)) {

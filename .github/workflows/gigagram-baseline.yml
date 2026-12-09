@@ -1,4 +1,4 @@
-name: GigaGram baseline build
+name: GigaGram unsigned verification build
 on:
   push:
     branches: [gigagram-dev]
@@ -68,17 +68,27 @@ jobs:
             ./gradlew --stop || true
             sleep $((attempt * 60))
           done
-      - name: Verify APK was built
+      - name: Verify the unsigned APK and its permissions
         shell: bash
         run: |
           find TMessagesProj_AppStandalone/build/outputs/apk -type f -name '*.apk' -print | tee baseline-apks.txt
           test -s baseline-apks.txt
-          echo "Baseline APK: for local testing only, not a production release."
+          while IFS= read -r apk; do
+            "$ANDROID_HOME/build-tools/36.0.0/aapt2" dump permissions "$apk" > apk-permissions.txt
+            if grep -Eq 'android.permission.(REQUEST_INSTALL_PACKAGES|SEND_SMS)' apk-permissions.txt; then
+              echo "Unexpected APK install or SMS permission"
+              exit 1
+            fi
+            if "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify "$apk"; then
+              echo "Verification builds must be unsigned"
+              exit 1
+            fi
+          done < baseline-apks.txt
 
-      - name: Upload test APK
+      - name: Upload unsigned verification APK
         uses: actions/upload-artifact@v4
         with:
-          name: GigaGram-test-APK
+          name: GigaGram-unsigned-verification
           path: TMessagesProj_AppStandalone/build/outputs/apk/**/*.apk
           if-no-files-found: error
           retention-days: 7

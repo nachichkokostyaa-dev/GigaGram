@@ -12187,4 +12187,14 @@
     <string name="GigaNextCamera">Camera for next recording</string>
     <string name="GigaRecordingQuality">Recording quality</string>
     <string name="GigaRecordingQualityInfo">720 × 720, 60 FPS and higher bitrates depend on the device. Recording uses a supported resolution, frame rate and bitrate.</string>
+    <string name="GigaTranscription">Transcription</string>
+    <string name="GigaTranscriptionEngine">Voice and video message engine</string>
+    <string name="GigaTranscriptionOffline">GigaAM runs on this device and recognizes Russian and English. Supports recordings up to five minutes. The model download is 242 MB.</string>
+    <string name="GigaTranscriptionTelegram">Uses Telegram’s speech settings for voice and video messages.</string>
+    <string name="GigaModelDownload">Download GigaAM · 242 MB</string>
+    <string name="GigaModelDownloading">Downloading GigaAM…</string>
+    <string name="GigaModelReady">GigaAM is ready</string>
+    <string name="GigaModelRetry">Download failed. Tap to retry.</string>
+    <string name="GigaReduceEffects">Reduce visual effects</string>
+    <string name="GigaReduceEffectsInfo">Reduces chat blur, glass effects and the message deletion animation.</string>
 </resources>

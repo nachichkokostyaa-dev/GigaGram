@@ -283,4 +283,14 @@
     <string name="RoundVideoCameraResolutionLow">Низкое</string>
     <string name="RoundVideoFrameRate">Частота кадров</string>
     <string name="RoundVideoBitrate">Битрейт видео</string>
+    <string name="GigaTranscription">Расшифровка</string>
+    <string name="GigaTranscriptionEngine">Движок для голосовых и кружочков</string>
+    <string name="GigaTranscriptionOffline">GigaAM работает на устройстве и распознаёт русский и английский. Поддерживаются записи до пяти минут. Модель занимает 242 МБ.</string>
+    <string name="GigaTranscriptionTelegram">Для голосовых и кружочков используются настройки расшифровки Telegram.</string>
+    <string name="GigaModelDownload">Скачать GigaAM · 242 МБ</string>
+    <string name="GigaModelDownloading">Загрузка GigaAM…</string>
+    <string name="GigaModelReady">GigaAM готов к работе</string>
+    <string name="GigaModelRetry">Загрузка не удалась. Повторить.</string>
+    <string name="GigaReduceEffects">Снизить нагрузку на интерфейс</string>
+    <string name="GigaReduceEffectsInfo">Уменьшает размытие, эффекты стекла и анимацию удаления сообщений.</string>
 </resources>

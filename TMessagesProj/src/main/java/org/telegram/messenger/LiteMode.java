@@ -17,6 +17,8 @@ import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.AnimatedEmojiDrawable;
 import org.telegram.utils.glass.GlassEngine;
 
+import org.telegram.utils.settings.SharedSettings;
+
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.Iterator;
@@ -119,7 +121,15 @@ public class LiteMode {
                 onPowerSaverApplied(lastPowerSaverApplied = false);
             }
         }
+        if (!ignorePowerSaving && SharedSettings.gigaReduceEffects.get()) {
+            return value & ~(FLAG_CHAT_BLUR | FLAG_LIQUID_GLASS | FLAG_CHAT_THANOS);
+        }
         return value;
+    }
+
+    public static void setGigaReduceEffects(boolean enabled) {
+        SharedSettings.gigaReduceEffects.set(enabled);
+        GlassEngine.getCurrentGlassSettings();
     }
 
     private static final long BATTERY_LEVEL_QUERY_INTERVAL = 60 * 1000;

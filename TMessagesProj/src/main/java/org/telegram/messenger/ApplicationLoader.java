@@ -672,6 +672,10 @@ public class ApplicationLoader extends Application {
 
     }
 
+    public boolean supportsApkInstallation() {
+        return true;
+    }
+
     public boolean checkApkInstallPermissions(final Context context) {
         return false;
     }

@@ -45,7 +45,30 @@ configurations.all {
     exclude group: 'androidx.recyclerview', module: 'recyclerview'
 }
 
+def gigaAmRuntime = 'com.k2fsa.sherpa.onnx:sherpa-onnx-static-link-onnxruntime:2.0.3@aar'
+def gigaAmRuntimeFile = configurations.detachedConfiguration(dependencies.create(gigaAmRuntime))
+def verifyGigaAmRuntime = tasks.register('verifyGigaAmRuntime') {
+    inputs.files(gigaAmRuntimeFile)
+    doLast {
+        def digest = java.security.MessageDigest.getInstance('SHA-256')
+        gigaAmRuntimeFile.singleFile.withInputStream { stream ->
+            byte[] buffer = new byte[65536]
+            int count
+            while ((count = stream.read(buffer)) != -1) {
+                digest.update(buffer, 0, count)
+            }
+        }
+        def actual = digest.digest().encodeHex().toString()
+        if (actual != '7744a3a8f08f017d59c2d8ed8d9b700345561f5abe9f4e06dc6eaef3a0b977b4') {
+            throw new GradleException('Unexpected checksum for the GigaAM runtime')
+        }
+    }
+}
+tasks.named('preBuild').configure { dependsOn(verifyGigaAmRuntime) }
+
 dependencies {
+    implementation gigaAmRuntime
+    implementation 'org.jetbrains.kotlin:kotlin-stdlib:2.2.10'
     testImplementation 'junit:junit:4.13.2'
     implementation 'androidx.core:core:1.16.0'
     // Used directly (MutableIntList etc.). Since AGP 9 the compile classpath is no longer aligned

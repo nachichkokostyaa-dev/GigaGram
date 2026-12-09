@@ -5,9 +5,11 @@ import android.view.View;
 import android.widget.FrameLayout;
 
 import org.telegram.messenger.R;
+import org.telegram.messenger.LiteMode;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.BaseFragment;
+import org.telegram.ui.Dictation.GigaTranscriptionSettingsActivity;
 import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.Components.RecyclerListView;
 import org.telegram.ui.Components.UItem;
@@ -27,6 +29,8 @@ public class GigaSettingsActivity extends BaseFragment {
     private static final int REMEMBER_ZOOM = 3;
     private static final int NEXT_CAMERA = 4;
     private static final int RECORDING_QUALITY = 5;
+    private static final int TRANSCRIPTION = 6;
+    private static final int REDUCE_EFFECTS = 7;
 
     private UniversalRecyclerView listView;
 
@@ -79,9 +83,24 @@ public class GigaSettingsActivity extends BaseFragment {
                 ? R.string.GigaCameraFront : R.string.GigaCameraRear;
         items.add(UItem.asButton(NEXT_CAMERA, getString(R.string.GigaNextCamera), getString(facingLabel)));
         items.add(UItem.asButton(RECORDING_QUALITY, getString(R.string.GigaRecordingQuality)));
+        items.add(UItem.asShadow(null));
+        items.add(UItem.asButton(TRANSCRIPTION, getString(R.string.GigaTranscription)));
+        items.add(UItem.asShadow(null));
+        items.add(UItem.asCheck(REDUCE_EFFECTS, getString(R.string.GigaReduceEffects))
+                .setChecked(SharedSettings.gigaReduceEffects.get()));
+        items.add(UItem.asShadow(getString(R.string.GigaReduceEffectsInfo)));
     }
 
     private void onItemClick(UItem item, View view, int position, float x, float y) {
+        if (item.id == TRANSCRIPTION) {
+            presentFragment(new GigaTranscriptionSettingsActivity());
+            return;
+        }
+        if (item.id == REDUCE_EFFECTS) {
+            LiteMode.setGigaReduceEffects(!SharedSettings.gigaReduceEffects.get());
+            listView.adapter.update(true);
+            return;
+        }
         if (item.id == RECORDING_QUALITY) {
             presentFragment(new RoundVideoSettingsActivity());
             return;

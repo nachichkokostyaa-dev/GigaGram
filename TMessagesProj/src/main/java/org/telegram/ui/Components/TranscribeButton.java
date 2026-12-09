@@ -43,6 +43,9 @@ import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Cells.ChatMessageCell;
+import org.telegram.ui.Dictation.GigaAm;
+import org.telegram.ui.Dictation.GigaTranscriptionSettingsActivity;
+import org.telegram.ui.LaunchActivity;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -689,6 +692,16 @@ public class TranscribeButton {
                     NotificationCenter.getInstance(account).postNotificationName(NotificationCenter.voiceTranscriptionUpdate, messageObject, null, null, (Boolean) true, (Boolean) true);
                 });
             } else if (useLocal(messageObject)) {
+                if (GigaAm.selected()) {
+                    if (GigaAm.isReady() && messageObject.getDuration() <= GigaAm.MAX_DURATION_SECONDS) {
+                        transcribeLocally(messageObject, delegate);
+                    } else {
+                        localFailed(messageObject);
+                        org.telegram.ui.ActionBar.BaseFragment fragment = LaunchActivity.getSafeLastFragment();
+                        if (fragment != null) fragment.presentFragment(new GigaTranscriptionSettingsActivity());
+                    }
+                    return;
+                }
                 // [DICTATION] the model isn't here and won't download by itself (auto-download off for this network):
                 // nothing would transcribe — the speech settings instead, where it's downloaded by hand
                 final org.telegram.ui.Dictation.DictationAsr.Route route = org.telegram.ui.Dictation.DictationAsr.route(
@@ -854,6 +867,7 @@ public class TranscribeButton {
      *  settings). */
     public static boolean useLocal(MessageObject messageObject) {
         if (messageObject == null || !messageObject.isVoice() && !messageObject.isRoundVideo()) return false;
+        if (GigaAm.selected()) return true;
         // a secret chat's messages aren't on the server: on the device whatever the setting says, or not at all
         final boolean local = isSecret(messageObject)
             || org.telegram.ui.Dictation.DictationAsr.isLocalTranscription(messageObject.currentAccount);
@@ -931,6 +945,13 @@ public class TranscribeButton {
         if (BuildVars.LOGS_ENABLED) {
             FileLog.d("server transcription of msg_id=" + messageObject.getId() + " pending while on-device now: transcribing on the device");
         }
+        if (GigaAm.selected()) {
+            if (GigaAm.isReady() && messageObject.getDuration() <= GigaAm.MAX_DURATION_SECONDS) {
+                transcribeLocally(messageObject, null);
+            }
+            NotificationCenter.getInstance(account).postNotificationName(NotificationCenter.voiceTranscriptionUpdate, messageObject);
+            return;
+        }
         final org.telegram.ui.Dictation.DictationAsr.Route route = org.telegram.ui.Dictation.DictationAsr.route(
             org.telegram.ui.Dictation.DictationLanguages.collectForFile(messageObject.getDialogId()));
         if (route == null || org.telegram.ui.Dictation.DictationAsr.needsManualDownload(route.model)) {
@@ -944,6 +965,7 @@ public class TranscribeButton {
     /** The voice file (downloaded first when it isn't yet) → tinyasr, the text growing piece by piece. */
     private static void transcribeLocally(MessageObject messageObject, ChatMessageCell.ChatMessageCellDelegate delegate) {
         final int account = messageObject.currentAccount;
+        final boolean useGiga = GigaAm.selected();
         if (transcribeOperationsByDialogPosition == null) {
             transcribeOperationsByDialogPosition = new HashMap<>();
         }
@@ -952,7 +974,7 @@ public class TranscribeButton {
         localTranscriptions.put(key, messageObject);
         final java.io.File file = org.telegram.messenger.FileLoader.getInstance(account).getPathToMessage(messageObject.messageOwner);
         if (file != null && file.exists()) {
-            transcribeLocally(messageObject, file.getAbsolutePath(), delegate);
+            transcribeLocally(messageObject, file.getAbsolutePath(), useGiga);
             return;
         }
         final String name = org.telegram.messenger.FileLoader.getAttachFileName(messageObject.getDocument());
@@ -964,7 +986,7 @@ public class TranscribeButton {
                 nc.removeObserver(this, NotificationCenter.fileLoaded);
                 nc.removeObserver(this, NotificationCenter.fileLoadFailed);
                 if (id == NotificationCenter.fileLoaded && args.length > 1 && args[1] instanceof java.io.File) {
-                    transcribeLocally(messageObject, ((java.io.File) args[1]).getAbsolutePath(), delegate);
+                    transcribeLocally(messageObject, ((java.io.File) args[1]).getAbsolutePath(), useGiga);
                 } else {
                     localFailed(messageObject);
                 }
@@ -979,17 +1001,18 @@ public class TranscribeButton {
         org.telegram.messenger.FileLoader.getInstance(account).loadFile(messageObject.getDocument(), messageObject, org.telegram.messenger.FileLoader.PRIORITY_HIGH, 0);
     }
 
-    private static void transcribeLocally(MessageObject messageObject, String path, ChatMessageCell.ChatMessageCellDelegate delegate) {
+    private static void transcribeLocally(MessageObject messageObject, String path, boolean useGiga) {
         final int account = messageObject.currentAccount;
         final long dialogId = messageObject.getDialogId();
         final long start = SystemClock.elapsedRealtime();
-        final org.telegram.ui.Dictation.DictationAsr.Route route = org.telegram.ui.Dictation.DictationAsr.route(
+        final org.telegram.ui.Dictation.DictationAsr.Route route = useGiga ? null : org.telegram.ui.Dictation.DictationAsr.route(
             org.telegram.ui.Dictation.DictationLanguages.collectForFile(dialogId));
         if (BuildVars.LOGS_ENABLED) {
             FileLog.d("local transcription of msg_id=" + messageObject.getId() + " with " + route);
         }
         final Integer key = reqInfoHash(messageObject);
-        localCancels.put(key, org.telegram.ui.Dictation.DictationAsr.transcribeFile(path, route, new org.telegram.ui.Dictation.DictationAsr.FileListener() {
+        final Runnable[] request = {null};
+        org.telegram.ui.Dictation.DictationAsr.FileListener listener = new org.telegram.ui.Dictation.DictationAsr.FileListener() {
             @Override
             public void onModelMissing(String language) {
                 localCancels.remove(key);
@@ -1009,10 +1032,6 @@ public class TranscribeButton {
 
             @Override
             public void onText(String text, int[] words, boolean done) {
-                if (done) {
-                    localCancels.remove(key);
-                    localTranscriptions.remove(key);
-                }
                 if (text == null) {
                     localFailed(messageObject);
                     return;
@@ -1031,11 +1050,14 @@ public class TranscribeButton {
                     return;
                 }
                 AndroidUtilities.runOnUIThread(() -> {
+                    if (localCancels.get(key) != request[0]) return;
+                    localCancels.remove(key);
+                    localTranscriptions.remove(key);
                     if (transcribeOperationsByDialogPosition != null) {
                         transcribeOperationsByDialogPosition.remove((Integer) reqInfoHash(messageObject));
                     }
                     owner.voiceTranscription = text;
-                    owner.voiceTranscriptionWords = words.length > 0 ? words : null;
+                    owner.voiceTranscriptionWords = words != null && words.length > 0 ? words : null;
                     owner.voiceTranscriptionLocal = true;
                     owner.voiceTranscriptionFinal = true;
                     owner.voiceTranscriptionOpen = true;
@@ -1045,7 +1067,10 @@ public class TranscribeButton {
                     NotificationCenter.getInstance(account).postNotificationName(NotificationCenter.voiceTranscriptionUpdate, messageObject, null, null, (Boolean) true, (Boolean) true);
                 }, Math.max(0, 350 - (SystemClock.elapsedRealtime() - start)));
             }
-        }));
+        };
+        request[0] = useGiga ? GigaAm.transcribeFile(path, listener)
+                : org.telegram.ui.Dictation.DictationAsr.transcribeFile(path, route, listener);
+        localCancels.put(key, request[0]);
     }
 
     // on-device transcriptions in progress (downloading the voice, or recognizing it) and how to stop each
