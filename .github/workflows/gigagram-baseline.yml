@@ -56,4 +56,12 @@ jobs:
         run: |
           find TMessagesProj_AppStandalone/build/outputs/apk -type f -name '*.apk' -print | tee baseline-apks.txt
           test -s baseline-apks.txt
-          echo "Baseline only: no APK published until GigaGram uses its own app identity and signing."
+          echo "Baseline APK: for local testing only, not a production release."
+
+      - name: Upload test APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: GigaGram-test-APK
+          path: TMessagesProj_AppStandalone/build/outputs/apk/**/*.apk
+          if-no-files-found: error
+          retention-days: 7
