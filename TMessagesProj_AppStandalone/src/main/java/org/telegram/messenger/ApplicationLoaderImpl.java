@@ -34,6 +34,11 @@ public class ApplicationLoaderImpl extends ApplicationLoader {
     }
 
     @Override
+    public boolean usesOwnTelegramApiCredentials() {
+        return true;
+    }
+
+    @Override
     public boolean supportsFirebaseLoginSms() {
         return false;
     }

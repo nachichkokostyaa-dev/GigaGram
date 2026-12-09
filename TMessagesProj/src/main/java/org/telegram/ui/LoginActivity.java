@@ -77,6 +77,7 @@ import android.view.HapticFeedbackConstants;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.View;
+import android.view.WindowManager;
 import android.view.ViewGroup;
 import android.view.animation.AccelerateDecelerateInterpolator;
 import android.view.animation.Animation;
@@ -125,6 +126,7 @@ import org.telegram.PhoneFormat.PhoneFormat;
 import org.telegram.messenger.AccountInstance;
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.ApplicationLoader;
+import org.telegram.messenger.GigaTelegramApi;
 import org.telegram.messenger.AuthTokensHelper;
 import org.telegram.messenger.BillingController;
 import org.telegram.messenger.BuildConfig;
@@ -2910,8 +2912,75 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
             }
         }
 
+        private void showTelegramApiSetup(String rejectedError) {
+            Context context = getParentActivity();
+            if (context == null) {
+                return;
+            }
+
+            LinearLayout fields = new LinearLayout(context);
+            fields.setOrientation(LinearLayout.VERTICAL);
+            int sidePadding = AndroidUtilities.dp(24);
+            fields.setPadding(sidePadding, 0, sidePadding, 0);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                fields.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
+            }
+            EditText idField = new EditText(context);
+            idField.setSingleLine(true);
+            idField.setHint(R.string.GigaLoginApiId);
+            idField.setInputType(InputType.TYPE_CLASS_NUMBER);
+            EditText hashField = new EditText(context);
+            hashField.setSingleLine(true);
+            hashField.setHint(R.string.GigaLoginApiHash);
+            hashField.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+            hashField.setImeOptions(EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);
+            fields.addView(idField, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+            fields.addView(hashField, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+
+            String instructions = getString(R.string.GigaLoginApiInstructions);
+            if (rejectedError != null) {
+                instructions = getString(R.string.GigaLoginApiRejected)
+                        + "\n" + rejectedError + "\n\n" + instructions;
+            }
+            AlertDialog dialog = new AlertDialog.Builder(context, getResourceProvider())
+                    .setTitle(getString(R.string.GigaLoginApiTitle))
+                    .setMessage(instructions)
+                    .setView(fields)
+                    .setNegativeButton(getString(R.string.Cancel), null)
+                    .setPositiveButton(getString(R.string.Save), null)
+                    .create();
+            dialog.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+            if (showDialog(dialog) == null) {
+                return;
+            }
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+                String id = idField.getText().toString().trim();
+                String hash = hashField.getText().toString().trim();
+                if (!GigaTelegramApi.isValidId(id)) {
+                    idField.setError(getString(R.string.GigaLoginApiInvalidId));
+                    return;
+                }
+                if (!GigaTelegramApi.isValidHash(hash)) {
+                    hashField.setError(getString(R.string.GigaLoginApiInvalidHash));
+                    return;
+                }
+                if (!GigaTelegramApi.save(context.getApplicationContext(), id, hash)) {
+                    hashField.setError(getString(R.string.GigaLoginApiSaveError));
+                    return;
+                }
+                hashField.getText().clear();
+                dialog.dismiss();
+                AndroidUtilities.runOnUIThread(() -> onNextPressed(null));
+            });
+        }
+
         private void showCodeRequestError(TLRPC.TL_error error) {
             String detail = error != null ? error.text : null;
+            if (activityMode == MODE_LOGIN && ApplicationLoader.applicationLoaderInstance.usesOwnTelegramApiCredentials()
+                    && ("API_ID_INVALID".equals(detail) || "API_ID_PUBLISHED_FLOOD".equals(detail))) {
+                showTelegramApiSetup(detail);
+                return;
+            }
             String message = getString(R.string.GigaLoginCodeFailed);
             if (detail != null && detail.matches("[A-Z][A-Z_0-9]{0,80}")) {
                 message += "\n\n" + detail;
@@ -2948,6 +3017,10 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
             }
             if (codeField.length() == 0 || phoneField.length() == 0) {
                 onFieldError(phoneOutlineView, false);
+                return;
+            }
+            if (activityMode == MODE_LOGIN && !GigaTelegramApi.isReady()) {
+                showTelegramApiSetup(null);
                 return;
             }
             String phoneNumber = "+" + codeField.getText() + " " + phoneField.getText();
@@ -3481,7 +3554,7 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
         // Automatic sign-in on the phone page: Firebase PNV when the server allows it,
         // the SIM supports it and the user agrees; otherwise (or when it fails) a passkey.
         private void requestFpnv() {
-            if (activityMode != MODE_LOGIN || requestedFpnv || fpnvDestroyed) {
+            if (activityMode != MODE_LOGIN || requestedFpnv || fpnvDestroyed || !GigaTelegramApi.isReady()) {
                 return;
             }
             final MessagesController messagesController = MessagesController.getInstance(currentAccount);
@@ -3628,7 +3701,7 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
         private boolean requestingPasskey = false;
         private Runnable cancelRequestingPasskey;
         private void requestPasskey(boolean clickedButton) {
-            if (activityMode != MODE_LOGIN) return;
+            if (activityMode != MODE_LOGIN || !GigaTelegramApi.isReady()) return;
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P || !BuildVars.SUPPORTS_PASSKEYS) return;
             if (requestingPasskey || !clickedButton && requestedPasskey) return;
 

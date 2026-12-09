@@ -305,6 +305,10 @@ public class ApplicationLoader extends Application {
             return;
         }
 
+        if (usesOwnTelegramApiCredentials()) {
+            GigaTelegramApi.load(this);
+        }
+
         // AndroidUtilities must be initialized before FileLog
         final String helloWorld = AndroidUtilities.getHelloWorld();
 
@@ -670,6 +674,10 @@ public class ApplicationLoader extends Application {
 
     protected void logDualCameraInternal(boolean success, boolean vendor) {
 
+    }
+
+    public boolean usesOwnTelegramApiCredentials() {
+        return false;
     }
 
     public boolean supportsFirebaseLoginSms() {

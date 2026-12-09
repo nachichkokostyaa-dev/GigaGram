@@ -295,5 +295,13 @@
     <string name="GigaReduceEffectsInfo">Уменьшает размытие, эффекты стекла и анимацию удаления сообщений.</string>
     <string name="GigaLoginOfficialSmsRequired">Для этой попытки Telegram требует подтверждение через официальное приложение. Войдите в него, затем снова запросите код здесь.</string>
     <string name="GigaLoginCodeFailed">Не удалось запросить код входа у Telegram.</string>
+    <string name="GigaLoginApiTitle">Подключение GigaGram к Telegram</string>
+    <string name="GigaLoginApiInstructions">Откройте my.telegram.org → API development tools, создайте приложение и введите его API ID и API hash. GigaGram сохранит их на этом устройстве.</string>
+    <string name="GigaLoginApiRejected">Telegram отклонил API-данные приложения.</string>
+    <string name="GigaLoginApiId">API ID</string>
+    <string name="GigaLoginApiHash">API hash</string>
+    <string name="GigaLoginApiInvalidId">Введите API ID своего приложения.</string>
+    <string name="GigaLoginApiInvalidHash">API hash должен содержать 32 шестнадцатеричных символа.</string>
+    <string name="GigaLoginApiSaveError">Не удалось сохранить API-данные на этом устройстве.</string>
     <string name="GigaLoginCodeTimeout">Telegram не ответил за 30 секунд. Проверьте подключение и повторите попытку.</string>
 </resources>
