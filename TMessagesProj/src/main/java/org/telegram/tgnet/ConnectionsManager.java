@@ -724,13 +724,6 @@ public class ConnectionsManager extends BaseController {
         return org.telegram.messenger.AppGlobalConfig.mtprotoEngineAtStart(account);
     }
 
-    public static void setApiId(int apiId) {
-        for (int account = 0; account < UserConfig.MAX_ACCOUNT_COUNT; account++) {
-            getInstance(account);
-            native_setApiId(account, apiId);
-        }
-    }
-
     public static void setLangCode(String langCode) {
         langCode = langCode.replace('_', '-').toLowerCase();
         for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) {
@@ -1062,7 +1055,6 @@ public class ConnectionsManager extends BaseController {
     public static native void native_setUserId(int currentAccount, long id);
     public static native void native_init(int currentAccount, int version, int layer, int apiId, String deviceModel, String systemVersion, String appVersion, String langCode, String systemLangCode, String configPath, String logPath, String regId, String cFingerprint, String installer, String packageId, int timezoneOffset, long userId, boolean userPremium, boolean enablePushConnection, boolean hasNetwork, int networkType, int performanceClass);
     public static native void native_setProxySettings(int currentAccount, String address, int port, String username, String password, String secret);
-    private static native void native_setApiId(int currentAccount, int apiId);
     public static native void native_setLangCode(int currentAccount, String langCode);
     public static native void native_setRegId(int currentAccount, String regId);
     public static native void native_setSystemLangCode(int currentAccount, String langCode);

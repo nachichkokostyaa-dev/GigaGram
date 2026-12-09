@@ -431,10 +431,6 @@ void discardConnection(JNIEnv *env, jclass c,  jint instanceNum, jint datacenerI
     ConnectionsManager::getInstance(instanceNum).reconnect(datacenerId, connectionType);
 }
 
-void setApiId(JNIEnv *env, jclass c, jint instanceNum, jint apiId) {
-    ConnectionsManager::getInstance(instanceNum).setApiId(apiId);
-}
-
 void setLangCode(JNIEnv *env, jclass c, jint instanceNum, jstring langCode) {
     const char *langCodeStr = env->GetStringUTFChars(langCode, 0);
 
@@ -545,7 +541,6 @@ static JNINativeMethod ConnectionsManagerMethods[] = {
         {"native_getConnectionState", "(I)I", (void *) getConnectionState},
         {"native_setUserId", "(IJ)V", (void *) setUserId},
         {"native_init", "(IIIILjava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;IJZZZII)V", (void *) init},
-        {"native_setApiId", "(II)V", (void *) setApiId},
         {"native_setLangCode", "(ILjava/lang/String;)V", (void *) setLangCode},
         {"native_setRegId", "(ILjava/lang/String;)V", (void *) setRegId},
         {"native_setSystemLangCode", "(ILjava/lang/String;)V", (void *) setSystemLangCode},

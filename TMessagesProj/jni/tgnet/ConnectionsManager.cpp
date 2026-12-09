@@ -3959,22 +3959,6 @@ void ConnectionsManager::setProxySettings(std::string address, uint16_t port, st
     });
 }
 
-void ConnectionsManager::setApiId(int32_t apiId) {
-    scheduleTask([this, apiId] {
-        if (currentApiId == apiId) {
-            return;
-        }
-        currentApiId = apiId;
-        for (auto &datacenter : datacenters) {
-            datacenter.second->resetInitVersion();
-        }
-        if (engineMode) {
-            engineApplyEnvironment();
-        }
-        saveConfig();
-    });
-}
-
 void ConnectionsManager::setLangCode(std::string langCode) {
     scheduleTask([&, langCode] {
         if (currentLangCode == langCode) {

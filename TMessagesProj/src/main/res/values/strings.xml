@@ -12199,13 +12199,5 @@
     <string name="GigaReduceEffectsInfo">Reduces chat blur, glass effects and the message deletion animation.</string>
     <string name="GigaLoginOfficialSmsRequired">Telegram requires verification through the official app for this attempt. Sign in there first, then try requesting a code here again.</string>
     <string name="GigaLoginCodeFailed">Could not request the sign-in code from Telegram.</string>
-    <string name="GigaLoginApiTitle">GigaGram API setup</string>
-    <string name="GigaLoginApiInstructions">Open my.telegram.org → API development tools, create an app and enter its API ID and API hash. GigaGram saves these values on this device.</string>
-    <string name="GigaLoginApiRejected">Telegram rejected the API credentials for this app.</string>
-    <string name="GigaLoginApiId">API ID</string>
-    <string name="GigaLoginApiHash">API hash</string>
-    <string name="GigaLoginApiInvalidId">Enter the API ID of your own app.</string>
-    <string name="GigaLoginApiInvalidHash">API hash must contain 32 hexadecimal characters.</string>
-    <string name="GigaLoginApiSaveError">Could not save your API credentials on this device.</string>
     <string name="GigaLoginCodeTimeout">Telegram did not respond within 30 seconds. Check your connection and try again.</string>
 </resources>
