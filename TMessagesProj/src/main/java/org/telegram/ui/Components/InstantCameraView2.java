@@ -77,6 +77,7 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
     private final TextureView textureView;
     private final BackupImageView textureOverlayView;
     private final LinearLayout buttonsLayout;
+    private final GigaRoundZoomView gigaZoomView;
     private final FlashViews.ImageViewInvertable switchCameraButton;
     private final FlashViews.ImageViewInvertable flashButton;
     private final ImageView muteImageView;
@@ -126,6 +127,8 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
     private float animationTranslationY;
     private float pinchStartDistance;
     private float zoomProgress;
+    private float pinchStartRatio = 1f;
+    private RoundVideoSession.CameraFacing zoomAppliedFacing;
     private int zoomPointerId1 = -1;
     private int zoomPointerId2 = -1;
 
@@ -283,6 +286,15 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
         muteImageView.setAlpha(0f);
         addView(muteImageView, LayoutHelper.createFrame(48, 48, Gravity.CENTER));
 
+        gigaZoomView = new GigaRoundZoomView(context, this::applyGigaZoomRatio);
+        gigaZoomView.setPalette(
+                Theme.getColor(Theme.key_windowBackgroundWhite, resourcesProvider),
+                Theme.getColor(Theme.key_chat_messagePanelSend, resourcesProvider),
+                Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, resourcesProvider));
+        gigaZoomView.setVisibility(INVISIBLE);
+        addView(gigaZoomView, LayoutHelper.createFrame(
+                LayoutHelper.MATCH_PARENT, 100, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL,
+                44, 0, 44, 50));
         textureView.setOnTouchListener(this::handleZoomTouch);
         super.setVisibility(INVISIBLE);
     }
@@ -386,6 +398,7 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
         startedNotificationSent = false;
         stopNotificationSent = false;
         lastVisibleDurationMs = 0L;
+        zoomAppliedFacing = null;
         progressView.setProgress(0f);
         showInitialPlaceholder();
         upload = new TelegramRoundVideoUpload(currentAccount, secretChat);
@@ -1043,6 +1056,45 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
                 && capabilities != null
                 && capabilities.getFlashType() != RoundVideoSession.FlashType.NONE);
         updateFlashIcon();
+        updateGigaZoom(cameraControls);
+    }
+
+    private void updateGigaZoom(boolean controls) {
+        if (gigaZoomView == null) return;
+        boolean available = controls && capabilities != null && capabilities.isZoomSupported()
+                && capabilities.getActiveFacing() != null
+                && capabilities.getRequestedFacing() == capabilities.getActiveFacing();
+        gigaZoomView.setVisibility(available ? VISIBLE : INVISIBLE);
+        if (!available) {
+            zoomAppliedFacing = null;
+            return;
+        }
+        RoundVideoSession.CameraFacing facing = capabilities.getActiveFacing();
+        if (zoomAppliedFacing != facing) {
+            zoomAppliedFacing = facing;
+            boolean front = facing == RoundVideoSession.CameraFacing.FRONT;
+            float stored = getContext().getSharedPreferences("gigagram_round_zoom", 0)
+                    .getFloat(front ? "front" : "back", 1f);
+            gigaZoomView.bind(capabilities.getMinimumZoomRatio(), capabilities.getMaximumZoomRatio(), stored);
+            applyGigaZoomRatio(gigaZoomView.getRatio());
+        }
+    }
+
+    private void applyGigaZoomRatio(float requested) {
+        if (session == null || capabilities == null || stateInfo == null
+                || !stateInfo.canControlCamera() || cameraFlipInProgress) return;
+        float min = capabilities.getMinimumZoomRatio(), max = capabilities.getMaximumZoomRatio();
+        float ratio = Math.max(min, Math.min(max, requested));
+        float progress = ratio < 1f
+                ? min < 1f ? (ratio - 1f) / (1f - min) : 0f
+                : max > 1f ? (ratio - 1f) / (max - 1f) : 0f;
+        if (session.setZoom(progress)) {
+            zoomProgress = progress;
+            gigaZoomView.setRatio(ratio);
+            getContext().getSharedPreferences("gigagram_round_zoom", 0).edit()
+                    .putFloat(capabilities.getActiveFacing() == RoundVideoSession.CameraFacing.FRONT
+                            ? "front" : "back", ratio).apply();
+        }
     }
 
     private void togglePreviewMuted() {
@@ -1078,7 +1130,7 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
             zoomPointerId2 = event.getPointerId(1);
             pinchStartDistance = pointerDistance(event, 0, 1);
             pinchZoomActive = pinchStartDistance > 0f;
-            zoomProgress = 0f;
+            pinchStartRatio = gigaZoomView.getRatio();
             return true;
         }
         if (event.getActionMasked() == MotionEvent.ACTION_MOVE && pinchZoomActive) {
@@ -1089,19 +1141,8 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
                 return true;
             }
             float scale = pointerDistance(event, index1, index2) / pinchStartDistance;
-            float maximumZoomRatio = capabilities == null
-                    ? 1f
-                    : capabilities.getMaximumZoomRatio();
-            float requestedZoomRatio = 1f
-                    + Math.max(0f, scale - 1f) / ZOOM_GESTURE_EFFORT;
-            zoomProgress = maximumZoomRatio <= 1f
-                    ? 0f
-                    : clamp(
-                            (requestedZoomRatio - 1f) / (maximumZoomRatio - 1f),
-                            0f,
-                            1f
-                    );
-            session.setZoom(zoomProgress);
+            applyGigaZoomRatio(pinchStartRatio * (float) Math.pow(
+                    Math.max(0.01f, scale), 1f / ZOOM_GESTURE_EFFORT));
             return true;
         }
         if (event.getActionMasked() == MotionEvent.ACTION_POINTER_UP && pinchZoomActive) {
@@ -1131,7 +1172,7 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
         pinchZoomActive = false;
         zoomPointerId1 = -1;
         zoomPointerId2 = -1;
-        animateZoomReset();
+        // GigaGram: keep the selected optical/digital zoom after the gesture.
     }
 
     private void animateZoomReset() {

@@ -4537,6 +4537,20 @@ public class ChatActivityEnterView extends FrameLayout implements
                             } else if ((sendVoiceEnabled || dictHoldMode) && sendRoundEnabled) { // [DICT-HOLD] dictation ⇄ round video
                                 delegate.onSwitchRecordMode(!isInVideoMode());
                                 setRecordVideoButtonVisible(!isInVideoMode(), true);
+                                if (isInVideoMode()) {
+                                    AndroidUtilities.runOnUIThread(() -> {
+                                        if (!isInVideoMode() || recordingAudioVideo || !audioVideoButtonContainer.isShown()) return;
+                                        boolean ru = java.util.Locale.getDefault().getLanguage().equals("ru");
+                                        ItemOptions.makeOptions(sizeNotifierLayout, resourcesProvider, audioVideoButtonContainer)
+                                                .add(ru ? "Фронтальная" : "Front camera", () ->
+                                                        org.telegram.utils.settings.SharedSettings.roundVideoLastCamera.set(
+                                                                org.telegram.utils.recorder.round.RoundVideoSession.CameraFacing.FRONT))
+                                                .add(ru ? "Основная" : "Rear camera", () ->
+                                                        org.telegram.utils.settings.SharedSettings.roundVideoLastCamera.set(
+                                                                org.telegram.utils.recorder.round.RoundVideoSession.CameraFacing.BACK))
+                                                .show();
+                                    }, 180);
+                                }
                             } else {
                                 delegate.needShowMediaBanHint();
                             }

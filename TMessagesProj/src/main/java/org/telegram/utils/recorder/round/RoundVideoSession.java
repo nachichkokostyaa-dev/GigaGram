@@ -417,6 +417,7 @@ public final class RoundVideoSession {
         private final FrameRate activeFrameRate;
         private final FlashType flashType;
         private final float maximumZoomRatio;
+        private final float minimumZoomRatio;
 
         private CameraCapabilities(
                 CameraFacing requestedFacing,
@@ -426,7 +427,8 @@ public final class RoundVideoSession {
                 FrameRate requestedFrameRate,
                 FrameRate activeFrameRate,
                 FlashType flashType,
-                float maximumZoomRatio
+                float maximumZoomRatio,
+                float minimumZoomRatio
         ) {
             this.requestedFacing = requestedFacing;
             this.activeFacing = activeFacing;
@@ -436,6 +438,7 @@ public final class RoundVideoSession {
             this.activeFrameRate = activeFrameRate;
             this.flashType = flashType;
             this.maximumZoomRatio = maximumZoomRatio;
+            this.minimumZoomRatio = minimumZoomRatio;
         }
 
         /** Returns the camera requested for the current or next segment. */
@@ -462,8 +465,10 @@ public final class RoundVideoSession {
         /** Returns the maximum zoom ratio exposed by the normalized zoom control. */
         public float getMaximumZoomRatio() { return maximumZoomRatio; }
 
+        public float getMinimumZoomRatio() { return minimumZoomRatio; }
+
         /** Returns whether the configured camera supports zoom. */
-        public boolean isZoomSupported() { return maximumZoomRatio > 1f; }
+        public boolean isZoomSupported() { return maximumZoomRatio > 1f || minimumZoomRatio < 1f; }
     }
 
     /** Immutable description of the completed output file. */
@@ -540,6 +545,7 @@ public final class RoundVideoSession {
     private FrameRate activeFrameRate;
     private FlashType flashType = FlashType.NONE;
     private float maximumZoomRatio = 1f;
+    private float minimumZoomRatio = 1f;
     private float zoomProgress;
     private boolean flashEnabled;
     private boolean screenFlashEnabled;
@@ -759,12 +765,12 @@ public final class RoundVideoSession {
         return true;
     }
 
-    /** Applies normalized camera zoom in the inclusive range from zero to one. */
+    /** Applies signed normalized camera zoom (-1 = minimum, 0 = 1x, 1 = maximum). */
     @MainThread
     public boolean setZoom(float progress) {
         requireMainThread();
         if (state != State.RECORDING || cameraSwitching) return false;
-        zoomProgress = clamp(progress, 0f, 1f);
+        zoomProgress = clamp(progress, -1f, 1f);
         return cameraController.setZoom(zoomProgress);
     }
 
@@ -966,6 +972,7 @@ public final class RoundVideoSession {
         activeCameraResolution = info.cameraResolution;
         activeFrameRate = info.frameRate;
         maximumZoomRatio = info.maximumZoomRatio;
+        minimumZoomRatio = info.minimumZoomRatio;
         flashType = info.facing == CameraFacing.FRONT
                 ? screenFlashController == null ? FlashType.NONE : FlashType.SCREEN
                 : info.torchAvailable ? FlashType.TORCH : FlashType.NONE;
@@ -1451,7 +1458,8 @@ public final class RoundVideoSession {
                 requestedFrameRate,
                 activeFrameRate,
                 flashType,
-                maximumZoomRatio
+                maximumZoomRatio,
+                minimumZoomRatio
         ));
     }
 
