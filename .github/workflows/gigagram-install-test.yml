@@ -1,0 +1,218 @@
+name: GigaGram installable test APK
+on:
+  push:
+    branches: [gigagram-dev]
+    paths: ['.github/workflows/gigagram-install-test.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: gigagram-install-test
+  cancel-in-progress: true
+jobs:
+  build:
+    if: github.ref == 'refs/heads/gigagram-dev'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - name: Checkout upstream and submodules
+        uses: actions/checkout@v5
+        with:
+          submodules: recursive
+          fetch-depth: 1
+          persist-credentials: false
+      - name: Configure Java
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Cache Gradle dependencies
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('**/*.gradle', '**/*.gradle.kts', '**/gradle-wrapper.properties', '**/libs.versions.toml') }}
+          restore-keys: gradle-${{ runner.os }}-
+      - name: Install Android toolchain
+        shell: bash
+        run: |
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$HOME/android-sdk}}"
+          mkdir -p "$SDK_ROOT"
+          SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -x "$SDKMANAGER" ]; then
+            TMP_SDK="$(mktemp -d)"
+            curl --fail --location --retry 3 "https://dl.google.com/android/repository/commandlinetools-linux-15859902_latest.zip" -o "$TMP_SDK/tools.zip"
+            unzip -q "$TMP_SDK/tools.zip" -d "$TMP_SDK"
+            mkdir -p "$SDK_ROOT/cmdline-tools"
+            mv "$TMP_SDK/cmdline-tools" "$SDK_ROOT/cmdline-tools/latest"
+            rm -rf "$TMP_SDK"
+          fi
+          set +o pipefail
+          yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses
+          set -o pipefail
+          "$SDKMANAGER" --sdk_root="$SDK_ROOT" "platforms;android-36" "build-tools;36.0.0" "ndk;27.2.12479018" "cmake;3.22.1"
+          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
+          printf 'sdk.dir=%s\n' "$SDK_ROOT" > local.properties
+          df -h
+      - name: Prepare clearly branded GigaGram installation-test build
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          # The test build does not use a Firebase project or upstream Firebase credentials.
+          for f in [Path('TMessagesProj/build.gradle'), Path('TMessagesProj_AppStandalone/build.gradle')]:
+              s = f.read_text()
+              s, n = re.subn(r"(?m)^\s*apply plugin: 'com\.google\.gms\.google-services'\s*$", '', s)
+              if n != 1:
+                  raise SystemExit('Google Services plugin layout changed')
+              f.write_text(s + '\n')
+          # Disable push registration for this installation test.
+          loader = Path('TMessagesProj_AppStandalone/src/main/java/org/telegram/messenger/ApplicationLoaderImpl.java')
+          s = loader.read_text()
+          index = s.rfind('}')
+          s = s[:index] + '''
+              @Override
+              protected PushListenerController.IPushListenerServiceProvider onCreatePushProvider() {
+                  return new PushListenerController.IPushListenerServiceProvider() {
+                      @Override public boolean hasServices() { return false; }
+                      @Override public String getLogTitle() { return "GigaGram (push disabled for installation test)"; }
+                      @Override public void onRequestPushToken() {}
+                      @Override public int getPushType() { return PushListenerController.GooglePushListenerServiceProvider.INSTANCE.getPushType(); }
+                  };
+              }
+          ''' + s[index:]
+          loader.write_text(s)
+          manifest = Path('TMessagesProj/config/release/AndroidManifest_standalone.xml')
+          s = manifest.read_text()
+          s = s.replace('android:label="@string/AppName"', 'android:label="GigaGram Test"')
+          s = re.sub(r'android:(icon|roundIcon)="@mipmap/[^"]+"', r'android:\1="@drawable/gigagram_release_icon"', s)
+          s = re.sub(r'\s*<meta-data android:name="com\.google\.android\.maps\.v2\.API_KEY"[^>]*/>', '', s)
+          manifest.write_text(s)
+          for f in Path('TMessagesProj/src/main/res').glob('values*/strings.xml'):
+              content = f.read_text()
+              updated = re.sub(r'(<string name="AppName">).*?(</string>)', r'\1GigaGram Test\2', content)
+              if updated != content:
+                  f.write_text(updated)
+          icon = Path('TMessagesProj_AppStandalone/src/main/res/drawable/gigagram_release_icon.xml')
+          icon.parent.mkdir(parents=True, exist_ok=True)
+          icon.write_text('''<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+              <path android:fillColor="#134E4A" android:pathData="M0,0 L108,0 L108,108 L0,108 Z"/>
+              <path android:fillColor="#FFFFFF" android:pathData="M77,31 L68,40 C64,35 59,33 53,33 C42,33 33,42 33,54 C33,66 42,75 54,75 C61,75 67,72 70,68 L70,61 L54,61 L54,50 L82,50 L82,73 C75,83 65,88 54,88 C34,88 20,73 20,54 C20,35 34,20 53,20 C63,20 71,24 77,31 Z"/>
+              <path android:fillColor="#5EEAD4" android:pathData="M83,19 A7,7 0,1 0,83 33 A7,7 0,1 0,83 19"/>
+          </vector>''')
+          PY
+      - name: Compile GigaGram unsigned APK
+        shell: bash
+        run: |
+          chmod +x gradlew
+          for attempt in 1 2 3 4; do
+            if ./gradlew :TMessagesProj_AppStandalone:assembleAfatStandalone -PAPP_PACKAGE=dev.nachichkokostyaa.gigagram.test --no-daemon --no-parallel --max-workers=2 -Dorg.gradle.jvmargs="-Xmx6g -XX:MaxMetaspaceSize=1g" --stacktrace 2>&1 | tee gradle-build.log; then
+              exit 0
+            fi
+            if ! grep -Eq '429|Too Many Requests|503 Service Unavailable|502 Bad Gateway' gradle-build.log || [ "$attempt" -eq 4 ]; then
+              exit 1
+            fi
+            ./gradlew --stop || true
+            sleep $((attempt * 60))
+          done
+      - name: Verify independent unsigned APK
+        shell: bash
+        run: |
+          mapfile -t apks < <(find TMessagesProj_AppStandalone/build/outputs/apk -type f -name '*.apk')
+          test "${#apks[@]}" -eq 1
+          apk="${apks[0]}"
+          tools="$ANDROID_HOME/build-tools/36.0.0"
+          "$tools/aapt2" dump badging "$apk" > badging.txt
+          grep -F "package: name='dev.nachichkokostyaa.gigagram.test.web'" badging.txt
+          "$tools/aapt2" dump permissions "$apk" > permissions.txt
+          if grep -Eq 'android\.permission\.(REQUEST_INSTALL_PACKAGES|SEND_SMS)' permissions.txt; then
+            echo 'Unexpected APK install or SMS permission'; exit 1
+          fi
+          if "$tools/apksigner" verify "$apk"; then
+            echo 'Expected unsigned APK before signing'; exit 1
+          fi
+          mkdir -p unsigned
+          cp "$apk" unsigned/GigaGram-unsigned.apk
+      - name: Upload unsigned input for signing
+        uses: actions/upload-artifact@v4
+        with:
+          name: gigagram-install-test-unsigned
+          path: unsigned/GigaGram-unsigned.apk
+          if-no-files-found: error
+          retention-days: 1
+  sign:
+    needs: build
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Download verified APK
+        uses: actions/download-artifact@v4
+        with:
+          name: gigagram-install-test-unsigned
+          path: unsigned
+      - name: Sign install-test APK with an ephemeral private key
+        shell: bash
+        run: |
+          set +x
+          umask 077
+          keyfile="$RUNNER_TEMP/gigagram-install-test.p12"
+          trap 'rm -f "$keyfile"' EXIT
+          export KEYSTORE_PASSWORD="$(openssl rand -hex 32)"
+          echo "::add-mask::$KEYSTORE_PASSWORD"
+          keytool -genkeypair -storetype PKCS12 -keystore "$keyfile" -storepass:env KEYSTORE_PASSWORD -keypass:env KEYSTORE_PASSWORD -alias gigagram -keyalg RSA -keysize 3072 -validity 3650 -dname "CN=GigaGram Installation Test,O=GigaGram"
+          sdk="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          tools="$sdk/build-tools/36.0.0"
+          if [ ! -x "$tools/apksigner" ]; then
+            sdkmanager="$sdk/cmdline-tools/latest/bin/sdkmanager"
+            if [ ! -x "$sdkmanager" ]; then
+              tmp_sdk=$(mktemp -d)
+              curl --fail --location --retry 3 'https://dl.google.com/android/repository/commandlinetools-linux-15859902_latest.zip' -o "$tmp_sdk/tools.zip"
+              unzip -q "$tmp_sdk/tools.zip" -d "$tmp_sdk"
+              mkdir -p "$sdk/cmdline-tools"
+              mv "$tmp_sdk/cmdline-tools" "$sdk/cmdline-tools/latest"
+              rm -rf "$tmp_sdk"
+            fi
+            set +o pipefail
+            yes | "$sdkmanager" --sdk_root="$sdk" --licenses
+            set -o pipefail
+            "$sdkmanager" --sdk_root="$sdk" 'build-tools;36.0.0'
+          fi
+          mkdir -p release
+          "$tools/zipalign" -P 16 -f 4 unsigned/GigaGram-unsigned.apk "$RUNNER_TEMP/GigaGram-aligned.apk"
+          "$tools/apksigner" sign --ks "$keyfile" --ks-type PKCS12 --ks-key-alias gigagram --ks-pass env:KEYSTORE_PASSWORD --key-pass env:KEYSTORE_PASSWORD --out release/GigaGram.apk "$RUNNER_TEMP/GigaGram-aligned.apk"
+          "$tools/apksigner" verify --verbose --print-certs release/GigaGram.apk
+          "$tools/zipalign" -c -P 16 4 release/GigaGram.apk
+          "$tools/aapt2" dump badging release/GigaGram.apk | grep -F "package: name='dev.nachichkokostyaa.gigagram.test.web'"
+          "$tools/aapt2" dump permissions release/GigaGram.apk > permissions.txt
+          if grep -Eq 'android\.permission\.(REQUEST_INSTALL_PACKAGES|SEND_SMS)' permissions.txt; then
+            echo 'Unexpected APK install or SMS permission'; exit 1
+          fi
+          (cd release && sha256sum GigaGram.apk > GigaGram.apk.sha256)
+      - name: Upload signed APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: GigaGram-install-test-APK
+          path: release/*
+          if-no-files-found: error
+          retention-days: 30
+  publish:
+    needs: sign
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - name: Download signed APK
+        uses: actions/download-artifact@v4
+        with:
+          name: GigaGram-install-test-APK
+          path: release
+      - name: Publish downloadable GitHub prerelease
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          (cd release && sha256sum -c GigaGram.apk.sha256)
+          tag="gigagram-install-test-${GITHUB_RUN_NUMBER}-${GITHUB_RUN_ATTEMPT}"
+          gh release create "$tag" release/GigaGram.apk release/GigaGram.apk.sha256 --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "GigaGram install test ${GITHUB_RUN_NUMBER}" --prerelease --notes 'Unofficial GigaGram installation test. Separate Android package and temporary signing key. Installs independently from Telegram. Firebase push is disabled; Telegram login and device functionality are not verified. Later test builds with a new key cannot update this APK in place. Source code is in this repository.'
