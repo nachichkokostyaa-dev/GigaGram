@@ -23,7 +23,7 @@ struct Recording: Codable, Identifiable {
     var marker: URL { sessions.appendingPathComponent(id.uuidString + ".done") }
     var metadata: URL { sessions.appendingPathComponent(id.uuidString + ".json") }
 }
-private func timestamp(_ seconds: Double) -> String {
+func timestamp(_ seconds: Double) -> String {
     let n = max(0, Int(seconds))
     return String(format: "%02d:%02d:%02d", n / 3600, (n / 60) % 60, n % 60)
 }

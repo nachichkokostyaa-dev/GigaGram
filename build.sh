@@ -12,6 +12,11 @@ cp "$BIN" "$APP/Contents/MacOS/GigaDictaphone"
 cp Resources/Info.plist "$APP/Contents/"
 cp Resources/worker.py Resources/Setup.command "$APP/Contents/Resources/"
 chmod +x "$APP/Contents/Resources/Setup.command"
+if command -v uv >/dev/null; then
+  cp "$(command -v uv)" "$APP/Contents/Resources/uv"
+  chmod +x "$APP/Contents/Resources/uv"
+  codesign --force --sign - "$APP/Contents/Resources/uv"
+fi
 codesign --force --sign - "$APP"
 codesign --verify --strict "$APP"
 if [ "${1:-}" = "--dmg" ]; then

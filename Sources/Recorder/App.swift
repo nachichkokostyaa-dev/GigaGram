@@ -123,23 +123,7 @@ struct MainView: View {
             } else {
                 List(selection: $model.selected) {
                     ForEach(model.filtered) { record in
-                        VStack(alignment: .leading, spacing: 6) {
-                            HStack {
-                                Text(record.title.isEmpty ? "Без названия" : record.title)
-                                    .font(.callout.weight(.medium)).lineLimit(1)
-                                Spacer()
-                                if model.activeID == record.id {
-                                    Circle().fill(.red).frame(width: 7, height: 7)
-                                }
-                            }
-                            Text(record.transcript.isEmpty ? "Аудиозапись" : record.transcript)
-                                .font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                            Text(record.date.formatted(date: .numeric, time: .shortened) + "   " +
-                                 timestamp(record.duration))
-                                .font(.caption2.monospacedDigit()).foregroundStyle(.secondary)
-                        }
-                        .padding(.vertical, 5)
-                        .tag(record.id)
+                        recordRow(record).tag(record.id)
                     }
                 }
                 .listStyle(.sidebar)
@@ -156,6 +140,23 @@ struct MainView: View {
         }
         .padding(14)
         .background(.regularMaterial)
+    }
+    private func recordRow(_ record: Recording) -> some View {
+        let title = record.title.isEmpty ? "Без названия" : record.title
+        let subtitle = record.transcript.isEmpty ? "Аудиозапись" : record.transcript
+        let date = record.date.formatted(date: .numeric, time: .shortened)
+        let description = date + "   " + timestamp(record.duration)
+        return VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Text(title).font(.callout.weight(.medium)).lineLimit(1)
+                Spacer()
+                if model.activeID == record.id {
+                    Circle().fill(Color.red).frame(width: 7, height: 7)
+                }
+            }
+            Text(subtitle).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+            Text(description).font(.caption2.monospacedDigit()).foregroundStyle(.secondary)
+        }.padding(.vertical, 5)
     }
     private var header: some View {
         HStack(spacing: 12) {
