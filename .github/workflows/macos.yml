@@ -1,0 +1,26 @@
+name: GigaDictaphone – macOS M1
+on:
+  push:
+    branches: [gigadictaphone]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: uname -m && test "$(uname -m)" = arm64
+      - run: python3 -m unittest discover -s Tests -v
+      - run: bash build.sh --dmg
+      - run: |
+          file dist/GigaDictaphone.app/Contents/MacOS/GigaDictaphone
+          codesign --verify --strict --verbose=2 dist/GigaDictaphone.app
+          hdiutil verify dist/GigaDictaphone-M1.dmg
+      - uses: actions/upload-artifact@v4
+        with:
+          name: GigaDictaphone-M1
+          path: dist/GigaDictaphone-M1.dmg
+          if-no-files-found: error
+          retention-days: 30

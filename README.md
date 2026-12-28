@@ -1,46 +1,64 @@
-## Telegram messenger for Android
+# Giga Диктофон 0.1.0
 
-[Telegram](https://telegram.org) is a messaging app with a focus on speed and security. It’s superfast, simple and free.
-This repo contains the official source code for [Telegram App for Android](https://play.google.com/store/apps/details?id=org.telegram.messenger).
+Первая версия собственного локального диктофона для MacBook Pro M1 (2020, 16 ГБ).
+Интерфейс SwiftUI, захват звука AVAudioEngine, потоковый GigaAM v4 RNN-T, ONNX Runtime
+на CPU с четырьмя потоками. Если экспорт или загрузка ONNX не удаются, используется
+официальный PyTorch CPU. Реальная задержка и энергопотребление должны измеряться на Mac.
 
-## Creating your Telegram Application
+## Быстрый запуск на Mac
 
-We welcome all developers to use our API and source code to create applications on our platform.
-There are several things we require from **all developers** for the moment.
+1. Распакуйте архив. Откройте `Build-and-Install.command` двойным щелчком.
+   Если нет инструментов разработки Xcode, установите их по запросу и запустите файл повторно.
+   Альтернатива в Терминале: перейти в папку проекта и выполнить `bash build.sh --dmg`.
+2. В открывшемся DMG перетащите приложение в «Программы».
+3. Откройте приложение. Сборка подписана локальной ad-hoc подписью, не заверена Apple:
+   macOS может потребовать разрешения открытия через «Конфиденциальность и безопасность».
+4. Нажмите «Настроить модель». Терминал создаст изолированное окружение, скачает зависимости
+   и модель, попробует подготовить ONNX. Интернет нужен только для настройки.
+   Требуется Python 3.11/3.12 для arm64 (скрипт установит Python 3.12 через Homebrew, если
+   Homebrew уже есть; иначе установите Python 3.12 с python.org или Homebrew с brew.sh).
+   Рекомендуется иметь 10–15 ГБ свободного места для модели, временных файлов экспорта и зависимостей.
+5. Дождитесь сообщения «Готово», вернитесь к приложению и нажмите кнопку записи.
+   При первом запуске разрешите микрофон. Дождитесь начала записи (красный индикатор).
+6. Нажмите «Стоп». Не закрывайте программу, пока она завершает последние фрагменты.
 
-1. [**Obtain your own api_id**](https://core.telegram.org/api/obtaining_api_id) for your application.
-2. Please **do not** use the name Telegram for your app — or make sure your users understand that it is unofficial.
-3. Kindly **do not** use our standard logo (white paper plane in a blue circle) as your app's logo.
-3. Please study our [**security guidelines**](https://core.telegram.org/mtproto/security_guidelines) and take good care of your users' data and privacy.
-4. Please remember to publish **your** code too in order to comply with the licences.
+Для Mac с macOS 13 Ventura или новее. Автосборка в изолированной ветке gigadictaphone создаёт DMG в артефактах GitHub Actions. Действительная подпись Developer ID и нотариализация не настроены.
 
-### API, Protocol documentation
+## Реализовано
 
-Telegram API manuals: https://core.telegram.org/api
+- Запись микрофона в PCM16 WAV 16 кГц, моно.
+- Настоящее streaming ASR, E2E-голова GigaAM с пунктуацией, 320 мс контекст.
+- Непрерывная обработка новых пакетов; накопление только нового текста.
+- Индикация уровня микрофона, времени записи и отставания распознавания.
+- История, поиск по тексту и названиям, редактирование текста, воспроизведение аудио,
+  экспорт WAV и TXT, копирование и удаление.
+- Управление записью из строки меню и сочетанием ⇧⌘R.
+- Аудио сохраняется независимо от распознавания; частичный текст сохраняется по мере обработки.
+  При перезапуске корректируется заголовок прерванной WAV-записи.
 
-MTproto protocol manuals: https://core.telegram.org/mtproto
+## Ограничения
 
-### Compilation Guide
+Это исходная первая версия, не готовый проверенный DMG: текущая среда Linux не способна
+запустить SwiftUI или аппаратный микрофон macOS. Проверены автономная логика обработки пачек
+и хвоста аудио с тестовым распознавателем, синтаксис Python и shell. Не измерены задержка M1,
+корректность аудиоустройств и фактическая установка/экспорт модели. ONNX может быть медленным
+при первом экспорте; при ошибке будет PyTorch CPU. Не выключайте Mac во время экспорта.
 
-**Note**: In order to support [reproducible builds](https://core.telegram.org/reproducible-builds), this repo contains dummy release.keystore,  google-services.json and filled variables inside BuildVars.java. Before publishing your own APKs please make sure to replace all these files with your own.
+В этой версии нет системного звука, диаризации, импорта файлов, экспорта DOCX/SRT и облачных функций.
+На длительных записях состояние модели периодически сбрасывается на паузах (до 120 секунд,
+затем принудительно), возможна потеря качества около границы сегментов.
+Файлы находятся в `~/Library/Application Support/GigaDictaphone/Recordings`.
+Для диагностики: `~/Library/Application Support/GigaDictaphone/worker.log`.
 
-You will require Android Studio 2025.1.4, Android NDK 27.2.12479018 and Android SDK 36.
+Модель и код распознавания скачиваются из официального проекта GigaAM
+(https://github.com/salute-developers/GigaAM), версия исходников закреплена в Setup.command.
+Модель не включена в архив. Программа не отправляет записи на сервер.
 
-1. Clone the Telegram source code with its submodules:
-   ```bash
-   git clone --recursive --shallow-submodules https://github.com/DrKLO/Telegram.git Telegram
-   ```
-   In case you forgot the `--recursive` flag, change to the `Telegram` directory and run:
-   ```bash
-   git submodule init && git submodule update --init --recursive --depth=1
-   ```
-2. Copy your release.keystore into TMessagesProj/config
-3. Fill out RELEASE_KEY_PASSWORD, RELEASE_KEY_ALIAS, RELEASE_STORE_PASSWORD in gradle.properties to access your  release.keystore
-4.  Go to https://console.firebase.google.com/, create two android apps with application IDs org.telegram.messenger and org.telegram.messenger.beta, turn on firebase messaging and download google-services.json, which should be copied to the same folder as TMessagesProj.
-5. Open the project in the Studio (note that it should be opened, NOT imported).
-6. Fill out values in TMessagesProj/src/main/java/org/telegram/messenger/BuildVars.java – there’s a link for each of the variables showing where and which data to obtain.
-7. You are ready to compile Telegram.
+## Сборка и тесты
 
-### Localization
+```sh
+python3 -m unittest discover -s Tests -v
+bash build.sh --dmg
+```
 
-We moved all translations to https://translations.telegram.org/en/android/. Please use it.
+Сборка: `dist/GigaDictaphone.app`, `dist/GigaDictaphone-M1.dmg`.
